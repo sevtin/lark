@@ -1,49 +1,63 @@
-name: lark_wallet_server
-server_id: 1
-log: "./configs/logger.yaml"
-grpc_server:
-  name: lark_wallet_server
-  server_id: 1
-  port: 7600
-  max_connection_idle: 0
-  max_connection_age: 0
-  max_connection_age_grace: 0
-  time: 7200000
-  timeout: 20000
-  connection_limit: 2000
-  streams_limit: 2000
-  max_recv_msg_size: 4096
-  credential:
-    cert_file: ./configs/tls/grpc/server.pem
-    key_file: ./configs/tls/grpc/server.key
-    enabled: true
-  jaeger:
-    host_port: "lark-jaeger:6831"
-    sampler_type: "const"
-    param: 1
-    log_spans: true
-    buffer_flush_interval: 1
-    max_packet_size: 0
-    enabled: false
+# Development only: simulated funds; apply wallet DDL explicitly before startup.
+node: 12
+name: wallet
+instance_id: wallet-1
+ip: 127.0.0.1
+port: 6890
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
 etcd:
-  endpoints: ["lark-etcd-01:12379","lark-etcd-02:12381","lark-etcd-03:12383"]
-  username:
-  password:
-  schema: lark
-  read_timeout: 5000
-  write_timeout: 5000
-  dial_timeout: 5000
-mysql:
-  address: "lark-mysql-wallet:13309"
-  username: root
-  password: lark2022
-  db: lark_wallet
-  max_open_conns: 20
-  max_idle_conns: 10
-  conn_lifetime: 120000
-  charset: utf8
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+producer:
+  max_message_bytes: 3145728
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_MSG_FUNDING
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+
 redis:
-  address: ["lark-redis-01:7001","lark-redis-02:7002","lark-redis-03:7003","lark-redis-04:7004"]
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
   db: 0
-  password: lark2022
-  prefix: "LK:"
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: chat
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 50
+  max_idle_conns: 30
+  log_level: 1
+
+simulated: true
+recharge:
+  allow_without_pay_password: false
+grpc:
+  group:
+    service_name: group
+    timeout: 5s
+  user:
+    service_name: user
+    timeout: 5s
+  friend:
+    service_name: friend
+    timeout: 5s
+  history:
+    service_name: history
+    timeout: 5s

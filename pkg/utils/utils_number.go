@@ -4,101 +4,59 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 )
 
-func Int64ToStr(val int64) string {
+func Int64ToString(val int64) string {
 	return strconv.FormatInt(val, 10)
 }
 
-func Int32ToStr(val int32) string {
-	buf := [11]byte{}
-	pos := len(buf)
-	i := int64(val)
-	signed := i < 0
-	if signed {
-		i = -i
-	}
-	for {
-		pos--
-		buf[pos], i = '0'+byte(i%10), i/10
-		if i == 0 {
-			if signed {
-				pos--
-				buf[pos] = '-'
-			}
-			return string(buf[pos:])
-		}
-	}
+func Int32ToString(val int32) string {
+	return strconv.FormatInt(int64(val), 10)
 }
 
-func IntToStr(val int) string {
+func IntToString(val int) string {
 	return strconv.Itoa(val)
 }
 
-func StrToInt64(str string) (val int64) {
-	val, _ = strconv.ParseInt(str, 10, 64)
-	return
+func ParseInt64(value string) (int64, error) {
+	return strconv.ParseInt(value, 10, 64)
 }
 
-func StrListToInt64List(ins []string) (outs []int64) {
-	outs = make([]int64, len(ins))
-	if len(ins) == 0 {
-		return
-	}
-	var (
-		index int
-		v     string
-	)
-	for index, v = range ins {
-		outs[index] = StrToInt64(v)
-	}
-	return
+func ParseUint8(value string) (uint8, error) {
+	result, err := strconv.ParseUint(value, 10, 8)
+	return uint8(result), err
 }
 
-func SplitToInt64List(s string, sep string) (values []int64) {
-	arr := strings.Split(s, sep)
-	return StrListToInt64List(arr)
-}
-
-func Int64ListToStrList(ins []int64) (outs []string) {
-	outs = make([]string, len(ins))
-	if len(ins) == 0 {
-		return
-	}
-	var (
-		index int
-		v     int64
-	)
-	for index, v = range ins {
-		outs[index] = Int64ToStr(v)
-	}
-	return
-}
-
-func GetAge(birthTs int64) int32 {
-	return int32(time.Now().Year() - time.Unix(birthTs/1000, 0).Year())
-}
-
-func FloatToString(num float64) string {
-	// 整数部分
-	intPart := int(num)
-	// 小数部分
-	floatPart := num - float64(intPart)
-	var result string
-	// 如果有小数
-	if floatPart != 0 {
-		// 四舍五入到2位小数
-		rounded := math.Round(num*100) / 100
-		result = strconv.FormatFloat(rounded, 'f', 2, 64)
-
-		// 如果第二位小数为0,只保留1位小数
-		if result[len(result)-1] == '0' {
-			result = strconv.FormatFloat(rounded, 'f', 1, 64)
+func ParseInt64s(values []string) ([]int64, error) {
+	result := make([]int64, len(values))
+	for i, value := range values {
+		parsed, err := ParseInt64(value)
+		if err != nil {
+			return nil, err
 		}
-	} else {
-		// 如果没小数,只返回整数部分
-		result = strconv.Itoa(intPart)
+		result[i] = parsed
+	}
+	return result, nil
+}
+
+func SplitInt64s(value, separator string) ([]int64, error) {
+	return ParseInt64s(strings.Split(value, separator))
+}
+
+func FormatInt64s(values []int64) []string {
+	result := make([]string, len(values))
+	for i, value := range values {
+		result[i] = Int64ToString(value)
 	}
 	return result
+}
+
+// FloatToString rounds to two decimal places and omits a trailing zero.
+// Values that are already integers are formatted without a decimal point.
+func FloatToString(value float64) string {
+	if value == math.Trunc(value) {
+		return strconv.FormatFloat(value, 'f', 0, 64)
+	}
+	rounded := math.Round(value*100) / 100
+	return strings.TrimSuffix(strconv.FormatFloat(rounded, 'f', 2, 64), "0")
 }

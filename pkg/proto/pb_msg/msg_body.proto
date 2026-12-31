@@ -1,0 +1,600 @@
+syntax = "proto3";
+package pb_msg;
+option go_package = "lark/pkg/proto/pb_msg;pb_msg";
+
+// MsgType 已定义的消息正文类型，数值从0连续递增。
+enum MsgType {
+  // 未指定类型，不可用于发送。
+  MSG_TYPE_UNSPECIFIED = 0;
+  // 普通文本消息，对应 TextMsg。
+  MSG_TYPE_TEXT = 1;
+  // 图片消息，对应 ImageMsg。
+  MSG_TYPE_IMAGE = 2;
+  // 语音消息，对应 VoiceMsg。
+  MSG_TYPE_VOICE = 3;
+  // 视频消息，对应 VideoMsg。
+  MSG_TYPE_VIDEO = 4;
+  // 文件消息，对应 FileMsg。
+  MSG_TYPE_FILE = 5;
+  // 群聊 @ 文本消息，对应 AtMsg。
+  MSG_TYPE_MENTION_TEXT = 6;
+  // 合并转发消息，对应 MergeMsg。
+  MSG_TYPE_MERGE_FORWARD = 7;
+  // 用户、群组或频道名片消息，对应 CardMsg。
+  MSG_TYPE_CARD = 8;
+  // 地理位置消息，对应 LocationMsg。
+  MSG_TYPE_LOCATION = 9;
+  // 网页链接卡片消息，对应 LinkMsg。
+  MSG_TYPE_LINK = 10;
+  // 会话操作提示，对应 OperationTipMsg。
+  MSG_TYPE_OPERATION_TIP = 11;
+  // 已出资红包卡片，对应 RedEnvelopeMsg，仅由红包业务生成。
+  MSG_TYPE_RED_ENVELOPE = 12;
+  // 红包领取成功提示，对应 RedEnvelopeClaimMsg。
+  MSG_TYPE_RED_ENVELOPE_CLAIM = 13;
+  // 红包到期剩余金额退回成功提示，对应 RedEnvelopeRefundMsg。
+  MSG_TYPE_RED_ENVELOPE_REFUND = 14;
+  // 已出资转账卡片，对应 TransferMsg，仅由钱包业务生成。
+  MSG_TYPE_TRANSFER = 15;
+  // 转账确认收款成功提示，对应 TransferReceivedMsg。
+  MSG_TYPE_TRANSFER_RECEIVED = 16;
+  // 转账退回成功提示，对应 TransferRefundMsg，主动及超时退回由refund_type区分。
+  MSG_TYPE_TRANSFER_REFUND = 17;
+}
+
+// WalletAssetType 资产类型，与wallet.asset_type一致；声明不表示已开放该资产。
+enum WalletAssetType {
+  // 未指定，不用于资金消息。
+  WALLET_ASSET_TYPE_UNSPECIFIED = 0;
+  // 货币，金额按最小货币单位计算，currency必须明确。
+  WALLET_ASSET_TYPE_CURRENCY = 1;
+  // 钻石，单位为个。
+  WALLET_ASSET_TYPE_DIAMOND = 2;
+  // 金币，单位为个。
+  WALLET_ASSET_TYPE_GOLD = 3;
+  // 银币，单位为个。
+  WALLET_ASSET_TYPE_SILVER = 4;
+  // 铜币，单位为个。
+  WALLET_ASSET_TYPE_COPPER = 5;
+  // 积分，单位为点。
+  WALLET_ASSET_TYPE_POINTS = 6;
+}
+
+// RedEnvelopeType 分配方式，与red_envelope.envelope_type一致。
+enum RedEnvelopeType {
+  // 未指定，不用于红包卡片。
+  RED_ENVELOPE_TYPE_UNSPECIFIED = 0;
+  // 等额红包。
+  RED_ENVELOPE_TYPE_EQUAL = 1;
+  // 随机金额红包。
+  RED_ENVELOPE_TYPE_RANDOM = 2;
+}
+
+// RedEnvelopeReceiverType 领取范围，与red_envelope.receiver_type一致。
+enum RedEnvelopeReceiverType {
+  // 未指定，不用于红包卡片。
+  RED_ENVELOPE_RECEIVER_TYPE_UNSPECIFIED = 0;
+  // 私聊对方。
+  RED_ENVELOPE_RECEIVER_TYPE_PRIVATE = 1;
+  // 群内有效成员，实际资格由红包业务核验。
+  RED_ENVELOPE_RECEIVER_TYPE_GROUP = 2;
+  // 群内指定成员，名单由红包业务维护，不放入卡片。
+  RED_ENVELOPE_RECEIVER_TYPE_SPECIFIED = 3;
+}
+
+// TransferRefundType 退回来源，与wallet_transfer.refund_type一致。
+enum TransferRefundType {
+  // 尚未受理退回，不用于退回成功提示。
+  TRANSFER_REFUND_TYPE_UNSPECIFIED = 0;
+  // 收款人在未收款且未到期时主动退还。
+  TRANSFER_REFUND_TYPE_RECEIVER = 1;
+  // 到期未收款，系统自动退回。
+  TRANSFER_REFUND_TYPE_TIMEOUT = 2;
+}
+
+// ForwardMode 转发方式。
+enum ForwardMode {
+  // 未指定，不接受作为转发方式。
+  FORWARD_MODE_UNSPECIFIED = 0;
+  // 每条源消息在目标会话中生成独立消息。
+  FORWARD_MODE_INDIVIDUAL = 1;
+  // 全部源引用生成一张聊天记录卡片。
+  FORWARD_MODE_MERGED = 2;
+}
+
+// MsgSource 消息来源。
+enum MsgSource {
+  // 未指定来源。
+  MSG_SOURCE_UNSPECIFIED = 0;
+  // 用户消息。
+  MSG_SOURCE_USER = 1;
+  // 系统消息。
+  MSG_SOURCE_SYSTEM = 2;
+}
+
+// MsgStatus 消息状态，与 message.status 一致。
+enum MsgStatus {
+  // 正常消息。
+  MSG_STATUS_NORMAL = 0;
+  // 已撤回，不可读取正文且不计未读。
+  MSG_STATUS_REVOKED = 1;
+}
+
+// MsgOperation 消息操作、异步结果及持久化关系事件类型。
+enum MsgOperation {
+  // 未指定，不接受为操作命令。
+  MSG_OPERATION_UNSPECIFIED = 0;
+  // 标记已读。
+  MSG_OPERATION_MARK_READ = 1;
+  // 撤回。
+  MSG_OPERATION_RECALL = 2;
+  // 编辑。
+  MSG_OPERATION_UPDATE = 3;
+  // 个人删除。
+  MSG_OPERATION_DELETE = 4;
+  // 置顶。
+  MSG_OPERATION_PIN = 5;
+  // 取消置顶。
+  MSG_OPERATION_UNPIN = 6;
+  // 转发（逐条或合并）。
+  MSG_OPERATION_FORWARD = 7;
+  // 普通发送的异步结果。
+  MSG_OPERATION_SEND = 8;
+  // 成为好友。
+  MSG_OPERATION_FRIEND_ESTABLISHED = 9;
+  // 邀请入群成功。
+  MSG_OPERATION_GROUP_MEMBER_INVITED = 10;
+  // 主动入群成功（含审批通过）。
+  MSG_OPERATION_GROUP_MEMBER_JOINED = 11;
+}
+
+// CardType 名片实体类型。
+enum CardType {
+  // 未指定实体类型。
+  CARD_TYPE_UNSPECIFIED = 0;
+  // 用户名片。
+  CARD_TYPE_USER = 1;
+  // 群组名片。
+  CARD_TYPE_GROUP = 2;
+  // 频道名片。
+  CARD_TYPE_CHANNEL = 3;
+}
+
+message Packet {
+  // 版本
+  int32 ver = 1;
+  // 数据包类型 1:聊天消息
+  int32 pkt_type = 2;
+  // 消息体
+  bytes body = 3;
+}
+
+// ResourceRef 资源引用；客户端凭 resource_id 获取临时地址，不暴露内部存储信息。
+message ResourceRef {
+  // 资源服务生成的稳定、不透明资源ID。
+  string resource_id = 1;
+  // 文件大小，字节。
+  int64 size_bytes = 2;
+  // MIME类型，如 image/jpeg。
+  string mime_type = 3;
+  // 资源过期时间，Unix毫秒；0:长期有效，与临时地址有效期无关。
+  int64 expires_ts = 4;
+}
+
+// ImageAsset 图片资源及尺寸。
+message ImageAsset {
+  // 图片对应的资源服务引用。
+  ResourceRef object = 1;
+  // 图片像素宽度。
+  int32 width = 2;
+  // 图片像素高度。
+  int32 height = 3;
+}
+
+// TextMsg 普通文本消息。
+message TextMsg {
+  // 完整 UTF-8 文本内容，不能为空。
+  string content = 1;
+}
+
+// ImageMsg 图片消息。
+message ImageMsg {
+  // 原图资源。
+  ImageAsset source = 1;
+  // 适合会话气泡和列表展示的缩略图；未生成时客户端可使用 source。
+  ImageAsset thumbnail = 2;
+  // 图片说明或无障碍替代文本。
+  string caption = 3;
+}
+
+// VoiceMsg 语音消息。
+message VoiceMsg {
+  // 语音文件的资源服务引用。
+  ResourceRef source = 1;
+  // 语音时长，单位为毫秒，必须大于 0。
+  int64 duration_ms = 2;
+  // 归一化波形采样值，每项范围为 0 至 100，供客户端绘制波形。
+  repeated uint32 waveform = 3;
+}
+
+// VideoMsg 视频消息。
+message VideoMsg {
+  // 视频文件的资源服务引用。
+  ResourceRef source = 1;
+  // 视频封面图片，用于播放前和会话列表展示。
+  ImageAsset cover = 2;
+  // 视频时长，单位为毫秒，必须大于 0。
+  int64 duration_ms = 3;
+  // 视频像素宽度。
+  int32 width = 4;
+  // 视频像素高度。
+  int32 height = 5;
+  // 视频说明或无障碍替代文本。
+  string caption = 6;
+}
+
+// FileMsg 普通文件消息。
+message FileMsg {
+  // 文件的资源服务引用。
+  ResourceRef source = 1;
+  // 文件展示名称。
+  string file_name = 2;
+  // 文件预览缩略图；不支持预览的文件类型为空。
+  ImageAsset thumbnail = 3;
+}
+
+// Mention 一次 @ 的目标及文本范围。
+message Mention {
+  // @目标，仅保存在正文中；0:所有人，其他值:指定成员。
+  uint64 uid = 1;
+  // 发送时的昵称展示快照；uid=0 时为“所有人”，不用于识别目标或授权。
+  string display_name = 2;
+  // 在 AtMsg.content 中的起始偏移，单位为UTF-16码元，从0开始。
+  uint32 offset = 3;
+  // 展示文字长度，单位为UTF-16码元；范围须有效且不重叠。
+  uint32 length = 4;
+}
+
+// AtMsg 带显式 @ 意图的文本，不从普通文本推断目标。
+// 索引按uid去重，使用外层 conv_id/msg_seq；uid=0 不展开成员。
+// @ 与可见名单、未读计数策略独立；已读沿用 message_read_state.read_seq。
+message AtMsg {
+  // 包含 @ 展示文字的完整 UTF-8 文本。
+  string content = 1;
+  // 每次 @ 的展示与意图；支持 uid=0 和具体UID同时出现，空列表表示无 @。
+  // 写入前校验 @所有人权限、目标成员资格、消息可见范围及展示范围。
+  repeated Mention mentions = 2;
+}
+
+// ForwardItem 客户端只提交原会话与服务端消息ID，定位和正文由服务端查询。
+message ForwardItem {
+  // 原消息所属会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 1;
+  // 原消息服务端ID；必须属于指定会话。
+  // binding: required,gt=0
+  uint64 srv_msg_id = 2;
+}
+
+// MergeMsg 合并转发卡片，每项复用普通Message协议保存已授权消息快照。
+message MergeMsg {
+  // 合并转发卡片标题。
+  string title = 1;
+  // 服务端验证并按请求顺序生成的普通消息；不接受嵌套合并消息。
+  repeated Message items = 2;
+}
+
+// CardMsg 用户、群组或频道名片消息。
+message CardMsg {
+  // 名片实体类型。
+  CardType card_type = 1;
+  // 名片指向的用户、群组或频道 ID。
+  string target_id = 2;
+  // 名片主标题，例如用户昵称或群名称。
+  string display_name = 3;
+  // 名片副标题，例如账号、群成员数或频道说明。
+  string description = 4;
+  // 名片头像或封面快照。
+  ImageAsset avatar = 5;
+}
+
+// LocationMsg 地理位置消息。
+message LocationMsg {
+  // 地标或兴趣点名称。
+  string title = 1;
+  // 格式化后的详细地址。
+  string address = 2;
+  // WGS84 经度，取值范围为 -180 至 180。
+  double longitude = 3;
+  // WGS84 纬度，取值范围为 -90 至 90。
+  double latitude = 4;
+  // 地图缩略图；未生成时客户端可调用地图 SDK 绘制。
+  ImageAsset map_thumbnail = 5;
+}
+
+// LinkMsg 网页链接卡片消息。
+message LinkMsg {
+  // 用户分享的原始 HTTP 或 HTTPS 地址。
+  string url = 1;
+  // 网页标题快照。
+  string title = 2;
+  // 网页摘要快照。
+  string description = 3;
+  // 网站名称，例如“GitHub”。
+  string site_name = 4;
+  // 网页预览图片快照。
+  ImageAsset cover = 5;
+}
+
+// 以下资金正文均为已提交事实的展示快照，不是扣款、领取或退款请求。
+// event_id来自wallet_outbox，重投保持不变，不作为状态版本或排序依据。
+// ID和参与者UID均为正且不超过有符号64位上限，0不是系统操作者占位值。
+// 金额为正且不超过有符号64位上限；所有业务时间均为正的Unix毫秒。
+// 这些约束由可信发布入口检查，Protobuf反序列化成功不表示业务数据有效。
+// 会话、消息ID及可见范围复用外层Message；不携带钱包ID、余额或内部份额。
+
+// RedEnvelopeMsg 已出资红包卡片；不广播总金额、预分配方案或领取明细。
+message RedEnvelopeMsg {
+  // 红包出资事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 红包ID，对应red_envelope.envelope_id。
+  uint64 envelope_id = 2;
+  // 红包发送人UID，与外层消息发送者字段独立。
+  uint64 sender_uid = 3;
+  // 分配方式。
+  RedEnvelopeType envelope_type = 4;
+  // 领取范围；此快照不作为当前领取权限的证明。
+  RedEnvelopeReceiverType receiver_type = 5;
+  // 出资钱包的资产类型快照，未开放资产不得生成卡片。
+  WalletAssetType asset_type = 6;
+  // 货币为大写ISO 4217代码，当前精度为二位小数；非货币为空。
+  string currency = 7;
+  // 总份数，对应red_envelope.total_count，必须为正。
+  uint32 total_count = 8;
+  // 祝福语，对应red_envelope.wishing。
+  string wishing = 9;
+  // 出资成功时间，对应red_envelope.paid_ts，Unix毫秒。
+  uint64 paid_ts = 10;
+  // 领取截止时间，对应red_envelope.expires_ts，Unix毫秒。
+  uint64 expires_ts = 11;
+}
+
+// RedEnvelopeClaimMsg 一份红包已成功入账；群聊仅发送人及本次领取人可见。
+message RedEnvelopeClaimMsg {
+  // 领取成功事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 红包ID。
+  uint64 envelope_id = 2;
+  // 成功领取记录ID，对应red_envelope_claim.claim_id。
+  uint64 claim_id = 3;
+  // 红包发送人UID。
+  uint64 sender_uid = 4;
+  // 本次领取人UID。
+  uint64 receiver_uid = 5;
+  // 入账资产类型，与出资钱包一致。
+  WalletAssetType asset_type = 6;
+  // 货币代码；非货币为空，与出资钱包一致。
+  string currency = 7;
+  // 实际入账金额，对应red_envelope_claim.amount，最小资产单位，必须为正。
+  // json: string
+  uint64 amount = 8;
+  // 实际入账时间，对应red_envelope_claim.claimed_ts，Unix毫秒，不是Redis预领取时间。
+  uint64 claimed_ts = 9;
+}
+
+// RedEnvelopeRefundMsg 到期未领取的剩余金额已退回原钱包，不表示仅到期或退回处理中。
+message RedEnvelopeRefundMsg {
+  // 退回成功事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 红包ID；一次剩余金额退回不另设refund_id。
+  uint64 envelope_id = 2;
+  // 原红包发送人UID，也是实际退回收款人。
+  uint64 sender_uid = 3;
+  // 退回资产类型，与原出资钱包一致。
+  WalletAssetType asset_type = 4;
+  // 货币代码；非货币为空。
+  string currency = 5;
+  // 实际退回金额，对应red_envelope.refunded_amount，最小资产单位，必须为正。
+  // json: string
+  uint64 refunded_amount = 6;
+  // 实际退回的未领取份数，对应red_envelope.refunded_count，必须为正。
+  uint32 refunded_count = 7;
+  // 退回完成时间，对应已退回主单的finished_ts，Unix毫秒。
+  uint64 finished_ts = 8;
+}
+
+// TransferMsg 已出资、等待指定收款人确认的整笔转账卡片。
+message TransferMsg {
+  // 转账出资事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 转账ID，对应wallet_transfer.transfer_id。
+  uint64 transfer_id = 2;
+  // 转账发送人UID。
+  uint64 sender_uid = 3;
+  // 唯一指定收款人UID，不因消息转发或展示对象变化而改变。
+  uint64 receiver_uid = 4;
+  // 出资资产类型；当前转账只开放货币。
+  WalletAssetType asset_type = 5;
+  // 大写ISO 4217货币代码，当前精度为二位小数。
+  string currency = 6;
+  // 转账总金额，对应wallet_transfer.amount，最小货币单位，必须为正。
+  // json: string
+  uint64 amount = 7;
+  // 转账备注，对应wallet_transfer.remark。
+  string remark = 8;
+  // 出资成功时间，对应wallet_transfer.created_ts，Unix毫秒。
+  uint64 created_ts = 9;
+  // 确认收款截止时间，对应wallet_transfer.expires_ts，Unix毫秒。
+  uint64 expires_ts = 10;
+}
+
+// TransferReceivedMsg 指定收款人已整笔入账，仅转账双方可见。
+message TransferReceivedMsg {
+  // 确认收款成功事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 原转账ID；单人整笔收款不另设claim_id。
+  uint64 transfer_id = 2;
+  // 原转账发送人UID。
+  uint64 sender_uid = 3;
+  // 实际收款人UID，与原单指定收款人一致。
+  uint64 receiver_uid = 4;
+  // 入账资产类型，与原出资钱包一致。
+  WalletAssetType asset_type = 5;
+  // 大写ISO 4217货币代码。
+  string currency = 6;
+  // 实际入账金额，等于wallet_transfer.amount，最小货币单位。
+  // json: string
+  uint64 amount = 7;
+  // 实际入账时间，对应wallet_transfer.received_ts，Unix毫秒，不是发起确认收款的时间。
+  uint64 received_ts = 8;
+}
+
+// TransferRefundMsg 整笔金额已退回原发送钱包，仅转账双方可见。
+message TransferRefundMsg {
+  // 退回成功事件ID，对应wallet_outbox.event_id。
+  uint64 event_id = 1;
+  // 原转账ID；退回共用原单，不另设refund_id。
+  uint64 transfer_id = 2;
+  // 原发送人UID，也是实际退回收款人。
+  uint64 sender_uid = 3;
+  // 原指定收款人UID；超时退回时不表示此人执行了操作。
+  uint64 receiver_uid = 4;
+  // 退回资产类型，与原出资钱包一致。
+  WalletAssetType asset_type = 5;
+  // 大写ISO 4217货币代码。
+  string currency = 6;
+  // 实际退回金额，等于wallet_transfer.amount，最小货币单位。
+  // json: string
+  uint64 amount = 7;
+  // 首次受理的退回来源，主动或超时；不可用未指定值。
+  TransferRefundType refund_type = 8;
+  // 首次受理时间，对应wallet_transfer.refund_requested_ts，Unix毫秒，重试不变。
+  uint64 refund_requested_ts = 9;
+  // 实际退回成功时间，对应wallet_transfer.refunded_ts，Unix毫秒。
+  uint64 refunded_ts = 10;
+}
+
+// OperationUser 事件发生时的用户展示快照，不用于授权。
+message OperationUser {
+  // 用户UID
+  uint64 uid = 1;
+  // 事件发生时的昵称快照
+  string display_name = 2;
+}
+
+// RelationTip 客户端按operation及结构化参数生成本地化文案。
+message RelationTip {
+  // 好友发起人、邀请人或主动入群者；不是审批人
+  OperationUser actor = 1;
+  // 好友另一方或实际受邀加入的成员；主动入群为空
+  repeated OperationUser members = 2;
+}
+
+// OperationTipMsg 服务端生成的会话操作提示。
+message OperationTipMsg {
+  // 操作类型
+  MsgOperation operation = 1;
+  // 操作目标消息SEQ
+  uint64 ref_seq = 2;
+  // 操作人UID
+  uint64 operator_uid = 3;
+  // 请求幂等号
+  string request_uuid = 4;
+  // 编辑后的正文JSON
+  string body = 5;
+  // 已读扫描水位
+  uint64 read_seq = 6;
+  // 编辑期望版本
+  uint64 expected_change_seq = 7;
+  // 转发原消息引用
+  repeated ForwardItem items = 8;
+  // 转发卡片标题
+  string title = 9;
+  // 结果码；0:成功
+  int32 code = 10;
+  // 失败说明
+  string msg = 11;
+  // 已提交事件版本；个人通知可为0
+  uint64 event_seq = 12;
+  // 操作结果中的当前消息，可不设置
+  Message message = 13;
+  // 持久化关系提示，不包含完整翻译文案
+  RelationTip relation_tip = 14;
+}
+
+
+// Message基础字段与 scripts/mysql/schema_message.sql 的message表保持同名语义。
+message Message {
+  // 会话ID，统一关联conversation.conv_id
+  uint64 conv_id = 1;
+  // 会话类型快照；0:未确定 1:私聊 2:群聊 3:广播频道；其他类型由会话服务定义
+  uint32 conv_type = 2;
+  // 会话内单调递增SEQ；从1开始，允许空洞，永不复用
+  uint64 msg_seq = 3;
+  // 服务端雪花消息ID
+  uint64 srv_msg_id = 4;
+  // 客户端UUID幂等号，跨设备唯一且重试不变；未设置对应SQL NULL，系统消息可不设置
+  optional string cli_msg_id = 5;
+  // 本会话线程根消息SEQ；0:无
+  uint64 root_seq = 6;
+  // 本会话回复目标SEQ；0:无；读取目标须重新鉴权
+  uint64 reply_seq = 7;
+  // 逐条转发的源srv_msg_id；0:原生消息或合并卡片；非0禁止再次转发
+  uint64 forward_parent_id = 8;
+  // 发送者UID；0:系统
+  uint64 sender_uid = 9;
+  // 发送平台，仅作来源信息，不参与幂等键
+  uint32 sender_platform = 10;
+  // 发送时昵称快照，最多64字符，支持utf8mb4
+  string sender_name = 11;
+  // 发送时头像快照，最多160字符
+  string sender_avatar = 12;
+  // 私聊接收人UID；群聊/频道为0，由服务端确定。
+  uint64 receiver_uid = 13;
+  // 消息来源
+  MsgSource source = 14;
+  // 消息类型；未读策略由消息服务代码定义，发送时保存unread_mode快照
+  MsgType msg_type = 15;
+  // 消息正文的UTF-8 JSON字节；附件仅保存对象存储引用，JSON传输时为Base64。
+  bytes body = 16;
+  // 0:全体有权查看的会话成员 1:仅指定用户白名单
+  uint32 visibility_scope = 17;
+  // 发送时快照类型策略：0:NONE 1:ALL_VISIBLE 2:SELECTED_VISIBLE，不追溯配置变更
+  uint32 unread_mode = 18;
+  // 消息状态；撤回后不可读取正文且不计未读
+  MsgStatus status = 19;
+  // 客户端发送时间，Unix毫秒，不作为排序或授权依据
+  uint64 sent_ts = 20;
+  // 服务端消息时间，Unix毫秒；会话内以SEQ排序
+  uint64 srv_ts = 21;
+  // 引用序号；0:无；操作提示关联的目标消息SEQ
+  uint64 ref_seq = 22;
+  // 该消息最近变更的事件版本，客户端按此去重/防旧版本覆盖
+  uint64 change_seq = 23;
+}
+
+// 会话列表最新可见消息预览。
+message MessagePreview {
+  // 会话ID
+  uint64 conv_id = 1;
+  // 会话内消息序号
+  uint64 msg_seq = 2;
+  // 预览展示类型
+  MsgType msg_type = 3;
+  // UTF-8 JSON预览正文；合并卡片为空，完整快照通过历史消息接口读取。
+  bytes body = 4;
+  // 返回前校验正常状态
+  MsgStatus status = 5;
+  // 列表排序及展示时间，Unix 毫秒
+  uint64 srv_ts = 6;
+  // 消息来源
+  MsgSource source = 7;
+  // 发送者 UID，0 表示系统
+  uint64 sender_uid = 8;
+  // 发送时昵称快照
+  string sender_name = 9;
+  // 发送时头像快照，未记录时为空
+  string sender_avatar = 10;
+  // 消息最近变更的事件序号
+  uint64 change_seq = 11;
+}

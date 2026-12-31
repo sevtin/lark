@@ -7,76 +7,66 @@ import (
 	"crypto/rand"
 	"crypto/rc4"
 	"encoding/hex"
-	"io"
+	"errors"
 )
 
-func MD5(str string) string {
-	h := md5.New()
-	h.Write([]byte(str))
-	return hex.EncodeToString(h.Sum(nil))
+func MD5(value string) string {
+	sum := md5.Sum([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
-func SixteenMD5(str string) string {
-	return MD5(str)[8:24]
-}
+// MD5Short returns the middle 16 hexadecimal characters of an MD5 digest.
+func MD5Short(value string) string { return MD5(value)[8:24] }
 
-func AesEncrypt(key, plaintext []byte) (buf []byte, err error) {
-	var (
-		block cipher.Block
-	)
-	block, err = aes.NewCipher(key)
+// AESEncrypt uses the legacy AES-CFB format, with the IV prepended.
+func AESEncrypt(key, plaintext []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
 	if err != nil {
-		return
+		return nil, err
 	}
-
 	ciphertext := make([]byte, aes.BlockSize+len(plaintext))
 	iv := ciphertext[:aes.BlockSize]
-	if _, err = io.ReadFull(rand.Reader, iv); err != nil {
-		return
+	if _, err := rand.Read(iv); err != nil {
+		return nil, err
 	}
-
-	cfb := cipher.NewCFBEncrypter(block, iv)
-	cfb.XORKeyStream(ciphertext[aes.BlockSize:], plaintext)
-
-	buf = ciphertext
-	return
+	cipher.NewCFBEncrypter(block, iv).XORKeyStream(ciphertext[aes.BlockSize:], plaintext)
+	return ciphertext, nil
 }
 
-func AesDecrypt(key, ciphertext []byte) (buf []byte, err error) {
-	var (
-		block cipher.Block
-	)
-	block, err = aes.NewCipher(key)
+// AESDecrypt decodes AES-CFB without modifying the input.
+func AESDecrypt(key, ciphertext []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
 	if err != nil {
-		return
+		return nil, err
 	}
 	if len(ciphertext) < aes.BlockSize {
-		return
+		return nil, errors.New("ciphertext shorter than AES block size")
 	}
-	iv := ciphertext[:aes.BlockSize]
-	ciphertext = ciphertext[aes.BlockSize:]
-
-	cfb := cipher.NewCFBDecrypter(block, iv)
-	cfb.XORKeyStream(ciphertext, ciphertext)
-	buf = ciphertext
-	return
+	plaintext := make([]byte, len(ciphertext)-aes.BlockSize)
+	cipher.NewCFBDecrypter(block, ciphertext[:aes.BlockSize]).XORKeyStream(plaintext, ciphertext[aes.BlockSize:])
+	return plaintext, nil
 }
 
-func RC4Encrypt(str string, key []byte) string {
-	plaintext := []byte(str)
-	cipher, _ := rc4.NewCipher(key)
-	out := make([]byte, len(plaintext))
-	cipher.XORKeyStream(out, plaintext)
-	return hex.EncodeToString(out)
+// RC4Encrypt supports the legacy RC4 format.
+func RC4Encrypt(value string, key []byte) (string, error) {
+	cipher, err := rc4.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	data := []byte(value)
+	cipher.XORKeyStream(data, data)
+	return hex.EncodeToString(data), nil
 }
 
-func RC4Decrypt(str string, key []byte) string {
-	ciphertext, _ := hex.DecodeString(str)
-	if len(ciphertext) == 0 {
-		return ""
+func RC4Decrypt(value string, key []byte) (string, error) {
+	cipher, err := rc4.NewCipher(key)
+	if err != nil {
+		return "", err
 	}
-	cipher, _ := rc4.NewCipher(key)
-	out := make([]byte, len(ciphertext))
-	cipher.XORKeyStream(out, ciphertext)
-	return string(out)
+	data, err := hex.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	cipher.XORKeyStream(data, data)
+	return string(data), nil
 }

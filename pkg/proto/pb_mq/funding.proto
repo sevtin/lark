@@ -1,0 +1,46 @@
+syntax = "proto3";
+package pb_mq;
+option go_package = "lark/pkg/proto/pb_mq;pb_mq";
+import "pkg/proto/pb_msg/msg_body.proto";
+
+// MQFundingEvent CHAT_MSG_FUNDING独立事件，仅表达已经提交的资金事实。
+// 不包含用户消息命令，也不接受生产者指定存储SEQ、来源或未读策略。
+message MQFundingEvent {
+  // wallet_outbox的稳定事件ID。
+  uint64 event_id = 1;
+  // 领取红包为claim_id，其余为原红包/转账ID。
+  uint64 biz_id = 2;
+  // 固定命名空间按event_id派生的UUID，供持久回执防重。
+  string request_uuid = 3;
+  // 原出资时固定的message库代次，重投不变。
+  string server_epoch = 4;
+  // 资金受理时保存的可信会话身份及发送者展示快照。
+  FundingConversation conversation = 5;
+  // 六种互斥的已提交事实，复用客户端资金正文协议。
+  oneof business {
+    pb_msg.RedEnvelopeMsg envelope_paid = 6;
+    pb_msg.RedEnvelopeClaimMsg envelope_claimed = 7;
+    pb_msg.RedEnvelopeRefundMsg envelope_returned = 8;
+    pb_msg.TransferMsg transfer_paid = 9;
+    pb_msg.TransferReceivedMsg transfer_received = 10;
+    pb_msg.TransferRefundMsg transfer_returned = 11;
+  }
+}
+
+// FundingConversation不代替当前收款权限；只用于持久通知的固定路由。
+message FundingConversation {
+  // 原会话ID，Kafka分区键。
+  uint64 conv_id = 1;
+  // 真实会话类型，首期仅双人私聊。
+  uint32 conv_type = 2;
+  // 原出资人UID。
+  uint64 sender_uid = 3;
+  // 私聊原对端UID，群场景为0。
+  uint64 receiver_uid = 4;
+  // 入队时的成员版本下限。
+  uint64 member_ver = 5;
+  // 仅出资卡片使用的发送者展示名称，私聊可能包含接收方备注。
+  string sender_name = 6;
+  // 仅出资卡片使用的头像。
+  string sender_avatar = 7;
+}

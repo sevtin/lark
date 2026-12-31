@@ -1,0 +1,739 @@
+syntax = "proto3";
+package dto_wallet;
+option go_package = "lark/pkg/proto/dto_wallet;dto_wallet";
+
+// WalletState 内部业务投影，禁止直接作为公开响应。
+message WalletState {
+  // 钱包ID，雪花ID
+  // internal: true
+  // gorm: column:wallet_id
+  uint64 wallet_id = 1;
+  // 所属用户UID
+  // internal: true
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 1:货币 2:钻石 3:金币 4:银币 5:铜币 6:积分
+  // internal: true
+  // gorm: column:asset_type
+  uint32 asset_type = 3;
+  // 货币使用ISO 4217代码，如CNY；非货币资产为空字符串
+  // internal: true
+  // gorm: column:currency
+  string currency = 4;
+  // 可用余额，最小资产单位，不含冻结金额
+  // internal: true
+  // gorm: column:balance
+  uint64 balance = 5;
+  // 冻结余额，最小资产单位，用于充值退款等；不含已支付红包资金
+  // internal: true
+  // gorm: column:frozen_amount
+  uint64 frozen_amount = 6;
+  // 0:禁用 1:正常 2:限制用户支出；系统解冻及结算另按业务规则处理
+  // internal: true
+  // gorm: column:status
+  uint32 status = 7;
+  // 余额版本，每条本钱包流水对应一次递增
+  // internal: true
+  // gorm: column:ver
+  uint64 ver = 8;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 9;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 10;
+}
+
+// WalletSecurityState 内部业务投影，禁止直接作为公开响应。
+message WalletSecurityState {
+  // 用户UID，一人一条，与资产钱包分离
+  // internal: true
+  // gorm: column:uid
+  uint64 uid = 1;
+  // 带盐自描述慢哈希，含算法及参数；空字符串:未设置
+  // internal: true
+  // gorm: column:pay_password_hash
+  string pay_password_hash = 2;
+  // 支付凭证版本，设置或重置时递增
+  // internal: true
+  // gorm: column:password_ver
+  uint64 password_ver = 3;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 4;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 5;
+}
+
+// WalletWithdrawalState 内部业务投影，禁止直接作为公开响应。
+message WalletWithdrawalState {
+  // 测试提现ID，雪花ID
+  // internal: true
+  // gorm: column:withdrawal_id
+  uint64 withdrawal_id = 1;
+  // 提现用户UID，与扣款钱包归属一致
+  // internal: true
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 实际扣款的货币钱包ID，币种以钱包为准
+  // internal: true
+  // gorm: column:wallet_id
+  uint64 wallet_id = 3;
+  // 36字符小写规范UUID，提现请求幂等键，同用户唯一，重试复用原键
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 4;
+  // 规范化钱包及金额等语义参数摘要，同请求键必须一致
+  // internal: true
+  // gorm: column:request_hash
+  string request_hash = 5;
+  // 成功扣款金额，最小货币单位，必须为正
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 6;
+  // 测试提现成功时间，毫秒，与扣款及流水同事务提交
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 7;
+}
+
+// WalletTransferState 内部业务投影，禁止直接作为公开响应。
+message WalletTransferState {
+  // 转账ID，雪花ID
+  // internal: true
+  // gorm: column:transfer_id
+  uint64 transfer_id = 1;
+  // 转账发送人UID
+  // internal: true
+  // gorm: column:sender_uid
+  uint64 sender_uid = 2;
+  // 唯一收款人UID，由服务端核验会话及关系权限
+  // internal: true
+  // gorm: column:receiver_uid
+  uint64 receiver_uid = 3;
+  // 出资钱包ID，所属用户、资产和币种由服务端核验
+  // internal: true
+  // gorm: column:sender_wallet_id
+  uint64 sender_wallet_id = 4;
+  // 实际入账钱包ID；0:尚未领取，领取成功后固定
+  // internal: true
+  // gorm: column:receiver_wallet_id
+  uint64 receiver_wallet_id = 5;
+  // 36字符小写规范UUID，发起转账请求幂等键，同发送人唯一
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 6;
+  // 规范化会话、收款人、钱包、金额及备注等语义参数摘要
+  // internal: true
+  // gorm: column:request_hash
+  string request_hash = 7;
+  // 转账所属会话ID，不作为会话访问权限的证明
+  // internal: true
+  // gorm: column:conv_id
+  uint64 conv_id = 8;
+  // 发送平台，沿用消息平台枚举；0:未知
+  // internal: true
+  // gorm: column:sender_platform
+  uint32 sender_platform = 9;
+  // 转账总金额，最小货币单位，必须为正，整笔领取或退回
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 10;
+  // 转账备注，不保存支付密码等凭证
+  // internal: true
+  // gorm: column:remark
+  string remark = 11;
+  // 1:待领取 2:已领取 3:退回已受理 4:已退回；没有未出资记录
+  // internal: true
+  // gorm: column:transfer_status
+  uint32 transfer_status = 12;
+  // 确认收款截止时间，毫秒；出资成功时间加24小时，由服务端生成
+  // internal: true
+  // gorm: column:expires_ts
+  uint64 expires_ts = 13;
+  // 收款钱包成功入账时间，毫秒；0:未领取
+  // internal: true
+  // gorm: column:received_ts
+  uint64 received_ts = 14;
+  // 0:未受理退回 1:收款人主动退还 2:超时未收款自动退回；仅首次受理写入
+  // internal: true
+  // gorm: column:refund_type
+  uint32 refund_type = 15;
+  // 首次退回受理时间，毫秒；0:未受理，不因触发来源变化或重试改写
+  // internal: true
+  // gorm: column:refund_requested_ts
+  uint64 refund_requested_ts = 16;
+  // 原出资钱包成功入账时间，毫秒；0:未退回
+  // internal: true
+  // gorm: column:refunded_ts
+  uint64 refunded_ts = 17;
+  // 已受理退回的执行重试次数，仅状态3使用
+  // internal: true
+  // gorm: column:retry_count
+  uint32 retry_count = 18;
+  // 下次退回执行时间，毫秒；0:可立即执行
+  // internal: true
+  // gorm: column:next_retry_ts
+  uint64 next_retry_ts = 19;
+  // 转账出资成功时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 20;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 21;
+}
+
+// WalletFlowState 内部业务投影，禁止直接作为公开响应。
+message WalletFlowState {
+  // 流水ID，雪花ID
+  // internal: true
+  // gorm: column:flow_id
+  uint64 flow_id = 1;
+  // 变更钱包ID，用户及资产以钱包为准
+  // internal: true
+  // gorm: column:wallet_id
+  uint64 wallet_id = 2;
+  // 1:红包支付 2:红包领取 3:红包退回 4:支付入账 5:支付退款 6:人工调账 7:测试提现 8:转账出资 9:转账领取 10:转账退回
+  // internal: true
+  // gorm: column:biz_type
+  uint32 biz_type = 3;
+  // 按biz_type关联业务ID；1和3为envelope_id，2为claim_id，4为payment_id，5为refund_id，6为调账ID，7为withdrawal_id，8至10为transfer_id
+  // internal: true
+  // gorm: column:biz_id
+  uint64 biz_id = 4;
+  // 1:冻结 2:扣除冻结 3:可用入账 4:解冻 5:可用扣款
+  // internal: true
+  // gorm: column:entry_type
+  uint32 entry_type = 5;
+  // 可用余额增减量，正增负减，最小资产单位
+  // internal: true
+  // gorm: column:balance_delta
+  int64 balance_delta = 6;
+  // 冻结余额增减量，正增负减，最小资产单位
+  // internal: true
+  // gorm: column:frozen_delta
+  int64 frozen_delta = 7;
+  // 变更前可用余额
+  // internal: true
+  // gorm: column:balance_before
+  uint64 balance_before = 8;
+  // 变更后可用余额
+  // internal: true
+  // gorm: column:balance_after
+  uint64 balance_after = 9;
+  // 变更前冻结余额
+  // internal: true
+  // gorm: column:frozen_before
+  uint64 frozen_before = 10;
+  // 变更后冻结余额
+  // internal: true
+  // gorm: column:frozen_after
+  uint64 frozen_after = 11;
+  // 本条流水提交后的wallet.ver，必须为正
+  // internal: true
+  // gorm: column:wallet_ver
+  uint64 wallet_ver = 12;
+  // 业务说明，不保存密码、令牌或完整支付回调
+  // internal: true
+  // gorm: column:description
+  string description = 13;
+  // 记账时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 14;
+}
+
+// WalletOrderState 内部业务投影，禁止直接作为公开响应。
+message WalletOrderState {
+  // 订单ID，雪花ID，对外订单号使用其十进制字符串
+  // internal: true
+  // gorm: column:order_id
+  uint64 order_id = 1;
+  // 下单用户UID
+  // internal: true
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 36字符小写规范UUID，下单请求幂等键，同用户唯一
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 3;
+  // 规范化下单参数SHA-256摘要，同键重试必须一致
+  // internal: true
+  // gorm: column:request_hash
+  string request_hash = 4;
+  // 1:钱包充值 2:商品购买
+  // internal: true
+  // gorm: column:order_type
+  uint32 order_type = 5;
+  // 充值入账钱包ID；商品购买为0，充值不得为0
+  // internal: true
+  // gorm: column:wallet_id
+  uint64 wallet_id = 6;
+  // 支付币种，ISO 4217代码
+  // internal: true
+  // gorm: column:currency
+  string currency = 7;
+  // 优惠前总金额，分
+  // internal: true
+  // gorm: column:total_amount
+  uint64 total_amount = 8;
+  // 优惠总金额，分，不得大于总金额
+  // internal: true
+  // gorm: column:discount_amount
+  uint64 discount_amount = 9;
+  // 应付金额，分，等于total_amount-discount_amount
+  // internal: true
+  // gorm: column:payable_amount
+  uint64 payable_amount = 10;
+  // 实付金额，分，成功后取自可信支付结果
+  // internal: true
+  // gorm: column:paid_amount
+  uint64 paid_amount = 11;
+  // 本订单接受的支付尝试ID；0:尚未接受，额外成功尝试另行退款
+  // internal: true
+  // gorm: column:paid_payment_id
+  uint64 paid_payment_id = 12;
+  // 已成功退款金额，分，不得超过实付金额
+  // internal: true
+  // gorm: column:refunded_amount
+  uint64 refunded_amount = 13;
+  // 0:待支付 1:已支付 2:已关闭 3:部分退款 4:全部退款；异常迟到支付须查询并退款
+  // internal: true
+  // gorm: column:status
+  uint32 status = 14;
+  // 下单平台，沿用项目平台枚举；0:未知
+  // internal: true
+  // gorm: column:source_platform
+  uint32 source_platform = 15;
+  // 成功支付获赠积分，退款扣回规则由业务定义
+  // internal: true
+  // gorm: column:gift_points
+  uint64 gift_points = 16;
+  // 成功支付获赠成长值
+  // internal: true
+  // gorm: column:gift_growth
+  uint64 gift_growth = 17;
+  // 订单标题
+  // internal: true
+  // gorm: column:subject
+  string subject = 18;
+  // 订单备注
+  // internal: true
+  // gorm: column:remark
+  string remark = 19;
+  // 支付截止时间，毫秒
+  // internal: true
+  // gorm: column:expires_ts
+  uint64 expires_ts = 20;
+  // 支付成功时间，毫秒；0:未支付
+  // internal: true
+  // gorm: column:paid_ts
+  uint64 paid_ts = 21;
+  // 关闭时间，毫秒；0:未关闭
+  // internal: true
+  // gorm: column:closed_ts
+  uint64 closed_ts = 22;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 23;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 24;
+}
+
+// WalletOrderItemState 内部业务投影，禁止直接作为公开响应。
+message WalletOrderItemState {
+  // 订单项ID，雪花ID
+  // internal: true
+  // gorm: column:item_id
+  uint64 item_id = 1;
+  // 所属订单ID
+  // internal: true
+  // gorm: column:order_id
+  uint64 order_id = 2;
+  // 商品SPU ID快照
+  // internal: true
+  // gorm: column:spu_id
+  uint64 spu_id = 3;
+  // 商品SPU名称快照
+  // internal: true
+  // gorm: column:spu_name
+  string spu_name = 4;
+  // 商品SPU图片快照
+  // internal: true
+  // gorm: column:spu_image
+  string spu_image = 5;
+  // 商品分类ID快照
+  // internal: true
+  // gorm: column:category_id
+  uint64 category_id = 6;
+  // 商品SKU ID快照
+  // internal: true
+  // gorm: column:sku_id
+  uint64 sku_id = 7;
+  // 商品SKU名称快照
+  // internal: true
+  // gorm: column:sku_name
+  string sku_name = 8;
+  // 商品SKU图片快照
+  // internal: true
+  // gorm: column:sku_image
+  string sku_image = 9;
+  // 商品单价，分，币种取自订单
+  // internal: true
+  // gorm: column:unit_price
+  uint64 unit_price = 10;
+  // 购买数量，必须为正
+  // internal: true
+  // gorm: column:quantity
+  uint32 quantity = 11;
+  // 商品规格快照；NULL:无规格
+  // internal: true
+  // gorm: column:sku_attrs
+  string sku_attrs = 12;
+  // 活动优惠分摊金额，分
+  // internal: true
+  // gorm: column:promotion_amount
+  uint64 promotion_amount = 13;
+  // 优惠券分摊金额，分
+  // internal: true
+  // gorm: column:coupon_amount
+  uint64 coupon_amount = 14;
+  // 积分抵扣分摊金额，分
+  // internal: true
+  // gorm: column:points_amount
+  uint64 points_amount = 15;
+  // 本项应付金额，分，单价乘数量减去优惠
+  // internal: true
+  // gorm: column:payable_amount
+  uint64 payable_amount = 16;
+  // 本项赠送积分
+  // internal: true
+  // gorm: column:gift_points
+  uint64 gift_points = 17;
+  // 本项赠送成长值
+  // internal: true
+  // gorm: column:gift_growth
+  uint64 gift_growth = 18;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 19;
+}
+
+// WalletPaymentState 内部业务投影，禁止直接作为公开响应。
+message WalletPaymentState {
+  // 支付尝试ID，雪花ID，作为渠道商户支付单号
+  // internal: true
+  // gorm: column:payment_id
+  uint64 payment_id = 1;
+  // 所属订单ID，同一订单允许多次支付尝试
+  // internal: true
+  // gorm: column:order_id
+  uint64 order_id = 2;
+  // 36字符小写规范UUID，创建支付尝试的请求幂等键，同订单唯一，网络重试复用原键
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 3;
+  // 1:支付宝 2:微信 3:银联 4:PayPal 5:测试模拟，仅测试环境允许
+  // internal: true
+  // gorm: column:pay_channel
+  uint32 pay_channel = 4;
+  // 渠道商户账号标识，不保存密钥
+  // internal: true
+  // gorm: column:merchant_id
+  string merchant_id = 5;
+  // 渠道交易号；NULL:尚未取得，按渠道及商户唯一
+  // internal: true
+  // gorm: column:channel_trade_no
+  string channel_trade_no = 6;
+  // 支付币种，必须与订单一致
+  // internal: true
+  // gorm: column:currency
+  string currency = 7;
+  // 本次请求金额，分
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 8;
+  // 渠道确认实付金额，分
+  // internal: true
+  // gorm: column:paid_amount
+  uint64 paid_amount = 9;
+  // 0:待发起 1:处理中或结果未知 2:成功 3:已关闭 4:明确失败；超时不得直接记失败
+  // internal: true
+  // gorm: column:status
+  uint32 status = 10;
+  // 渠道原始状态，供查询及对账
+  // internal: true
+  // gorm: column:channel_status
+  string channel_status = 11;
+  // 渠道确认成功时间，毫秒；0:未支付
+  // internal: true
+  // gorm: column:paid_ts
+  uint64 paid_ts = 12;
+  // 最近通过验签的回调时间，毫秒；0:无回调
+  // internal: true
+  // gorm: column:notified_ts
+  uint64 notified_ts = 13;
+  // 下次主动查询时间，毫秒；0:可立即查询
+  // internal: true
+  // gorm: column:next_query_ts
+  uint64 next_query_ts = 14;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 15;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 16;
+}
+
+// WalletPaymentRefundState 内部业务投影，禁止直接作为公开响应。
+message WalletPaymentRefundState {
+  // 退款ID，雪花ID，作为渠道商户退款单号
+  // internal: true
+  // gorm: column:refund_id
+  uint64 refund_id = 1;
+  // 原支付尝试ID，支持多笔部分退款
+  // internal: true
+  // gorm: column:payment_id
+  uint64 payment_id = 2;
+  // 原支付渠道快照，必须与wallet_payment一致
+  // internal: true
+  // gorm: column:pay_channel
+  uint32 pay_channel = 3;
+  // 原支付商户快照，用于渠道退款号唯一约束
+  // internal: true
+  // gorm: column:merchant_id
+  string merchant_id = 4;
+  // 36字符小写规范UUID，退款请求幂等键，同支付单唯一，重试复用原单
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 5;
+  // 1:正常订单退款 2:重复支付退回 3:已关闭订单的迟到支付退回
+  // internal: true
+  // gorm: column:refund_type
+  uint32 refund_type = 6;
+  // 本次退款实际冻结的钱包ID；0:无钱包入账故无需扣回，创建后不可变
+  // internal: true
+  // gorm: column:wallet_id
+  uint64 wallet_id = 7;
+  // 退款金额，分，必须为正，不得超出可退款金额
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 8;
+  // 渠道退款号；NULL:未取得，按原支付渠道及商户唯一
+  // internal: true
+  // gorm: column:channel_refund_no
+  string channel_refund_no = 9;
+  // 0:待处理 1:处理中或结果未知 2:成功 3:明确关闭 4:异常待处理；仅3释放占额，4保留已冻结资金
+  // internal: true
+  // gorm: column:status
+  uint32 status = 10;
+  // 渠道原始退款状态，如PROCESSING、SUCCESS、CLOSED、ABNORMAL；不据此跳过业务状态核验
+  // internal: true
+  // gorm: column:channel_status
+  string channel_status = 11;
+  // 退款原因
+  // internal: true
+  // gorm: column:reason
+  string reason = 12;
+  // 下次提交或查询时间，毫秒；0:可立即执行
+  // internal: true
+  // gorm: column:next_query_ts
+  uint64 next_query_ts = 13;
+  // 渠道确认成功时间，毫秒；0:未成功
+  // internal: true
+  // gorm: column:refunded_ts
+  uint64 refunded_ts = 14;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 15;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 16;
+}
+
+// WalletOutboxState 内部业务投影，禁止直接作为公开响应。
+message WalletOutboxState {
+  // 事件ID，雪花ID，供发布重试及消费去重
+  // internal: true
+  // gorm: column:event_id
+  uint64 event_id = 1;
+  // 1:红包支付完成 2:红包领取完成 3:红包退回完成 4:充值入账完成 5:测试提现完成 6:转账出资完成 7:转账领取完成 8:转账退回完成
+  // internal: true
+  // gorm: column:event_type
+  uint32 event_type = 2;
+  // 按event_type关联业务ID；1和3为envelope_id，2为claim_id，4为payment_id，5为withdrawal_id，6至8为transfer_id
+  // internal: true
+  // gorm: column:biz_id
+  uint64 biz_id = 3;
+  // 事件不可变快照，红包领取事件须含envelope_id和claim_id；不保存凭证或展开全群名单，协议接入时定义
+  // internal: true
+  // gorm: column:payload
+  string payload = 4;
+  // 0:待投递或租约中 1:已投递 2:暂停并告警，禁止静默丢弃
+  // internal: true
+  // gorm: column:delivery_status
+  uint32 delivery_status = 5;
+  // 下次可抢占时间或租约到期时间，毫秒；0:可立即执行
+  // internal: true
+  // gorm: column:available_ts
+  uint64 available_ts = 6;
+  // 每次抢占的新UUID，完成及重试须匹配此token，防止旧worker回写
+  // internal: true
+  // gorm: column:claim_token
+  bytes claim_token = 7;
+  // 抢占尝试次数
+  // internal: true
+  // gorm: column:attempts
+  uint32 attempts = 8;
+  // 发布确认时间，毫秒；0:未确认，不表示客户端收到
+  // internal: true
+  // gorm: column:acked_ts
+  uint64 acked_ts = 9;
+  // 与资金业务同事务创建的时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 10;
+}
+
+// WalletView 业务数据。
+message WalletView {
+  // 本人钱包ID
+  uint64 wallet_id = 1;
+  // 资产类型，1货币
+  uint32 asset_type = 2;
+  // ISO 4217币种
+  string currency = 3;
+  // 可用余额，分
+  // json: string
+  uint64 balance = 4;
+  // 冻结余额，分
+  // json: string
+  uint64 frozen_amount = 5;
+  // 钱包状态
+  uint32 status = 6;
+  // 钱包余额版本
+  uint64 ver = 7;
+}
+
+// TransferView 业务数据。
+message TransferView {
+  // 转账ID
+  uint64 transfer_id = 1;
+  // 出资人UID
+  uint64 sender_uid = 2;
+  // 指定收款人UID
+  uint64 receiver_uid = 3;
+  // 原会话ID
+  uint64 conv_id = 4;
+  // 转账金额，分
+  // json: string
+  uint64 amount = 5;
+  // 备注
+  string remark = 6;
+  // 转账状态
+  uint32 transfer_status = 7;
+  // 出资时间，毫秒
+  uint64 created_ts = 8;
+  // 截止时间，毫秒
+  uint64 expires_ts = 9;
+  // 成功领取时间，毫秒
+  uint64 received_ts = 10;
+  // 首次退回来源
+  uint32 refund_type = 11;
+  // 首次退回受理时间，毫秒
+  uint64 refund_requested_ts = 12;
+  // 实际退回时间，毫秒
+  uint64 refunded_ts = 13;
+  // 数据库当前判断时间，毫秒。
+  // gorm: -
+  uint64 server_ts = 14;
+  // 当前用户是否为仍可收款的指定收款人，不作为提交权限证明。
+  // gorm: -
+  bool can_receive = 15;
+  // 当前用户是否可首次主动退还。
+  // gorm: -
+  bool can_return = 16;
+  // 已到期或退回已受理但尚未到账。
+  // gorm: -
+  bool return_processing = 17;
+
+}
+
+// FlowView 业务数据。
+message FlowView {
+  // 流水ID
+  uint64 flow_id = 1;
+  // 钱包ID
+  uint64 wallet_id = 2;
+  // 业务类型
+  uint32 biz_type = 3;
+  // 业务ID
+  uint64 biz_id = 4;
+  // 记账动作
+  uint32 entry_type = 5;
+  // 可用变更，分
+  // json: string
+  int64 balance_delta = 6;
+  // 变更前余额，分
+  // json: string
+  uint64 balance_before = 7;
+  // 变更后余额，分
+  // json: string
+  uint64 balance_after = 8;
+  // 钱包版本
+  uint64 wallet_ver = 9;
+  // 记账时间，毫秒
+  uint64 created_ts = 10;
+}
+
+// RechargeView 业务数据。
+message RechargeView {
+  // 充值订单ID
+  uint64 order_id = 1;
+  // 充值金额，分
+  // json: string
+  uint64 amount = 2;
+  // 充值状态
+  uint32 status = 3;
+  // 充值成功时间，毫秒
+  uint64 created_ts = 4;
+}
+
+// WithdrawalView 业务数据。
+message WithdrawalView {
+  // 测试提现ID
+  uint64 withdrawal_id = 1;
+  // 提现金额，分
+  // json: string
+  uint64 amount = 2;
+  // 成功时间，毫秒
+  uint64 created_ts = 3;
+}
+
+
+// ReturnCandidate 调度扫描仅投影业务标识与本页原始排序值。
+message ReturnCandidate {
+  // 内部业务ID，非授权证明。
+  // internal: true
+  // gorm: column:biz_id
+  uint64 biz_id = 1;
+  // 当前队列的到期或重试时间，毫秒。
+  // internal: true
+  // gorm: column:due_ts
+  uint64 due_ts = 2;
+}

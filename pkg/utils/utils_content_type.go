@@ -328,14 +328,11 @@ var contentTypes = map[string]string{
 	".x_t":     "application/x-x_t",
 }
 
-func GetContentType(suffix string) (tp string) {
-	var (
-		ok bool
-	)
-	suffix = strings.ToLower(suffix)
-	if tp, ok = contentTypes[suffix]; ok {
-		return
+// MIMETypeByExt returns the registered MIME type for a file extension.
+func MIMETypeByExt(suffix string) string {
+	extension := "." + strings.TrimPrefix(strings.ToLower(suffix), ".")
+	if mediaType, ok := contentTypes[extension]; ok {
+		return mediaType
 	}
-	tp = "application/octet-stream"
-	return
+	return "application/octet-stream"
 }

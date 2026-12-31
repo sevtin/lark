@@ -5,30 +5,20 @@ import (
 	"strings"
 )
 
-func GetFields(obj interface{}) (fields string) {
-	var (
-		sType     = reflect.TypeOf(obj)
-		i         int
-		fCount    = sType.NumField()
-		lastIndex = fCount - 1
-		fieldType reflect.StructField
-		builder   strings.Builder
-		field     string
-	)
-	for i = 0; i < fCount; i++ {
-		fieldType = sType.Field(i)
-		field = fieldType.Tag.Get("field")
-		if field == "" {
-			continue
-		}
-		builder.WriteString(field)
-		if i != lastIndex {
-			builder.WriteString(",")
+// FieldTags joins nonempty field tags from a struct or pointer to a struct.
+func FieldTags(value any) string {
+	t := reflect.TypeOf(value)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct {
+		return ""
+	}
+	fields := make([]string, 0, t.NumField())
+	for i := 0; i < t.NumField(); i++ {
+		if tag := t.Field(i).Tag.Get("field"); tag != "" {
+			fields = append(fields, tag)
 		}
 	}
-	fields = builder.String()
-	if strings.HasSuffix(fields, ",") {
-		fields = fields[:len(fields)-1]
-	}
-	return
+	return strings.Join(fields, ",")
 }

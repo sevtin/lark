@@ -1,0 +1,25 @@
+# Development only. Create the database and job_records table before starting.
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: chat
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 10
+  max_idle_conns: 5
+  max_lifetime: 1800000
+  max_idle_time: 600000
+  log_level: 1
+# 单实例部署；扫描周期、批次、并发和预算在internal/jobs代码中维护。
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+grpc:
+  wallet:
+    service_name: wallet
+    timeout: 5s
+  red:
+    service_name: red
+    timeout: 5s

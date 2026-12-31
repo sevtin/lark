@@ -3,66 +3,37 @@ package utils
 import (
 	"bytes"
 	"compress/gzip"
+	"io"
 )
 
-func Gzip(in []byte) (out []byte, err error) {
-	var (
-		buffer bytes.Buffer
-		writer *gzip.Writer
-	)
-	writer = gzip.NewWriter(&buffer)
-	_, err = writer.Write(in)
-	if err != nil {
+func GzipCompress(data []byte) ([]byte, error) {
+	var buffer bytes.Buffer
+	writer := gzip.NewWriter(&buffer)
+	if _, err := writer.Write(data); err != nil {
 		_ = writer.Close()
-		return
+		return nil, err
 	}
-	if err = writer.Close(); err != nil {
-		return
+	if err := writer.Close(); err != nil {
+		return nil, err
 	}
-	out = buffer.Bytes()
-	return
+	return buffer.Bytes(), nil
 }
 
-func GzipEncode(in string) (out string, err error) {
-	var (
-		buf []byte
-	)
-	buf, err = Gzip(Str2Bytes(in))
+func GzipDecompress(data []byte) ([]byte, error) {
+	reader, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
-		return
+		return nil, err
 	}
-	out = Bytes2Str(buf)
-	return
+	defer reader.Close()
+	return io.ReadAll(reader)
 }
 
-func UnGzip(in []byte) (out []byte, err error) {
-	var (
-		gzipReader *gzip.Reader
-		buffer     *bytes.Buffer
-	)
-	gzipReader, err = gzip.NewReader(bytes.NewReader(in))
-	if err != nil {
-		return
-	}
-	defer func() {
-		_ = gzipReader.Close()
-	}()
-	buffer = new(bytes.Buffer)
-	if _, err = buffer.ReadFrom(gzipReader); err != nil {
-		return
-	}
-	out = buffer.Bytes()
-	return
+func GzipEncode(data string) (string, error) {
+	result, err := GzipCompress([]byte(data))
+	return string(result), err
 }
 
-func GzipDecode(in string) (out string, err error) {
-	var (
-		buf []byte
-	)
-	buf, err = UnGzip(Str2Bytes(in))
-	if err != nil {
-		return
-	}
-	out = Bytes2Str(buf)
-	return
+func GzipDecode(data string) (string, error) {
+	result, err := GzipDecompress([]byte(data))
+	return string(result), err
 }

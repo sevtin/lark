@@ -1,0 +1,435 @@
+syntax = "proto3";
+package dto_group;
+option go_package = "lark/pkg/proto/dto_group;dto_group";
+
+message Conversation {
+  // 会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // 最初创建者UID，转让群主时不变
+  // gorm: column:creator_uid
+  uint64 creator_uid = 2;
+  // 1:私聊（含收藏消息） 2:群聊 3:广播频道
+  // gorm: column:conv_type
+  uint32 conv_type = 3;
+  // 0:正常 1:关闭（禁止发送）
+  // gorm: column:conv_status
+  uint32 conv_status = 4;
+  // 成员权限位图
+  // gorm: column:permissions
+  uint64 permissions = 5;
+  // 群/频道共享头像；私聊展示头像取对方资料
+  // gorm: column:avatar
+  string avatar = 6;
+  // 群/频道标题；私聊展示名取对方资料或联系人备注
+  // gorm: column:conv_name
+  string conv_name = 7;
+  // 群/频道简介
+  // gorm: column:about
+  string about = 8;
+  // 全群清空历史的截止SEQ，含该序号；0:未清空；仅递增，可见范围还受成员min_visible_seq及个人clear_seq限制
+  // gorm: column:clear_seq
+  uint64 clear_seq = 9;
+  // 会话有效成员数缓存，统计member_status=0的成员，由成员变更事务维护；普通私聊2人，收藏消息1人
+  // gorm: column:member_count
+  uint32 member_count = 10;
+  // 群会话成员加入/移除/退出时ver自增
+  // gorm: column:member_ver
+  uint64 member_ver = 11;
+  // 创建时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 12;
+  // 共享会话资料或状态更新时间，Unix毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 13;
+}
+
+message ConversationMember {
+  // 会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // 成员UID
+  // gorm: column:member_uid
+  uint64 member_uid = 2;
+  // 成员在群内的昵称
+  // gorm: column:alias
+  string alias = 3;
+  // 0:普通成员 1:管理员 2:群主/频道主
+  // gorm: column:role
+  uint32 role = 4;
+  // 0:有效 1:主动退出 2:被移除 3:封禁加入
+  // gorm: column:member_status
+  uint32 member_status = 5;
+  // 管理员允许权限位图，仅管理员角色使用
+  // gorm: column:admin_rights
+  uint64 admin_rights = 6;
+  // 普通成员额外禁止权限位图，与免打扰无关
+  // gorm: column:banned_rights
+  uint64 banned_rights = 7;
+  // 额外禁止权限到期时间，毫秒；0:永久；仅作用于banned_rights
+  // gorm: column:banned_until_ts
+  uint64 banned_until_ts = 8;
+  // 0:创建 1:邀请 2:邀请链接 3:公开加入 4:申请批准
+  // gorm: column:join_source
+  uint32 join_source = 9;
+  // 邀请人UID；0:无
+  // gorm: column:inviter_uid
+  uint64 inviter_uid = 10;
+  // 最近加入时间，毫秒
+  // gorm: column:joined_ts
+  uint64 joined_ts = 11;
+  // 最近退出/移除/封禁时间，毫秒；有效成员为0
+  // gorm: column:left_ts
+  uint64 left_ts = 12;
+  // 可见历史的最小SEQ，含该序号；0:从最早消息可见
+  // gorm: column:min_visible_seq
+  uint64 min_visible_seq = 13;
+  // 本人清空历史的截止SEQ，含该序号；0:未清空
+  // gorm: column:clear_seq
+  uint64 clear_seq = 14;
+  // 该成员最近变更对应的conversation.member_ver
+  // gorm: column:member_ver
+  uint64 member_ver = 15;
+  // 首次建立关系时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 16;
+  // 关系更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 17;
+  // 当前公开用户昵称，由group批量补充，不属于成员关系表字段。
+  // gorm: -
+  string nickname = 18;
+  // 当前公开小头像，由group批量补充，不属于成员关系表字段。
+  // gorm: -
+  string avatar_small = 19;
+}
+
+message MemberSearchItem {
+  // 匹配成员UID。
+  // gorm: column:member_uid
+  uint64 member_uid = 1;
+  // 群内别名。
+  // gorm: column:alias
+  string alias = 2;
+  // 当前公开昵称。
+  // gorm: column:nickname
+  string nickname = 3;
+  // 当前公开小头像。
+  // gorm: column:avatar_small
+  string avatar_small = 4;
+}
+
+message GroupConfig {
+  // 群配置ID，雪花ID
+  // gorm: column:config_id
+  uint64 config_id = 1;
+  // 群会话ID，关联conversation.conv_id
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 入群策略；0:允许直接加入 1:需要审批 2:仅限邀请
+  // gorm: column:join_policy
+  uint32 join_policy = 3;
+  // 邀请权限；0:群主和管理员 1:所有成员；仍须检查permissions
+  // gorm: column:invite_policy
+  uint32 invite_policy = 4;
+  // 是否允许按群名称/会话ID搜索；0:否 1:是
+  // gorm: column:search_enabled
+  uint32 search_enabled = 5;
+  // 新成员是否可见入群前历史；0:否 1:是；加入时写入成员min_visible_seq
+  // gorm: column:history_visible
+  uint32 history_visible = 6;
+  // 有效成员数上限，默认支持十万人群；创建/加人事务中校验
+  // gorm: column:member_limit
+  uint32 member_limit = 7;
+  // 创建时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 8;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 9;
+  // 删除时间，毫秒；0:未删除
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 10;
+  // @所有人权限；0:仅群主和管理员 1:全部有效成员。
+  // gorm: column:mention_all_policy
+  uint32 mention_all_policy = 11;
+}
+
+message GroupNotice {
+  // 群公告ID，雪花ID
+  // gorm: column:notice_id
+  uint64 notice_id = 1;
+  // 群会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 当前公告正文；空字符串表示清空公告
+  // gorm: column:content
+  string content = 3;
+  // 最近发布/编辑公告的用户UID
+  // gorm: column:publisher_uid
+  uint64 publisher_uid = 4;
+  // 公告版本，每次更新递增，按期望版本CAS更新
+  // gorm: column:ver
+  uint64 ver = 5;
+  // 首次创建时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 6;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 7;
+  // 删除时间，毫秒；0:未删除
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 8;
+}
+
+message GroupRequest {
+  // 入群申请ID，雪花ID
+  // gorm: column:request_id
+  uint64 request_id = 1;
+  // 目标群会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 申请人UID
+  // gorm: column:applicant_uid
+  uint64 applicant_uid = 3;
+  // 申请说明
+  // gorm: column:request_msg
+  string request_msg = 4;
+  // 0:待处理 1:已同意 2:已拒绝 3:已撤销 4:已过期
+  // gorm: column:status
+  uint32 status = 5;
+  // 审批人UID；0:未处理或系统处理
+  // gorm: column:handler_uid
+  uint64 handler_uid = 6;
+  // 处理说明
+  // gorm: column:handle_msg
+  string handle_msg = 7;
+  // 处理时间，毫秒；0:未处理
+  // gorm: column:handled_ts
+  uint64 handled_ts = 8;
+  // 申请到期时间，毫秒；0:不过期
+  // gorm: column:expires_ts
+  uint64 expires_ts = 9;
+  // 申请时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 10;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 11;
+  // 全局删除时间，毫秒；0:未删除，不用于单方隐藏申请
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 12;
+  // 本页批量补充的申请人公开昵称，不属于申请表字段
+  // gorm: -
+  string nickname = 13;
+  // 申请人的公开小头像
+  // gorm: -
+  string avatar_small = 14;
+}
+
+message UserConversation {
+  // 所属用户UID
+  // gorm: column:uid
+  uint64 uid = 1;
+  // 会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 会话类型投影，与conversation一致；0:待回填 1:私聊 2:群聊 3:频道
+  // gorm: column:conv_type
+  uint32 conv_type = 3;
+  // 本行最近群列表变更对应user_list_state(uid,2).ver；独立于state_ver；0:存量基线或已清理墓碑
+  // gorm: column:group_ver
+  uint64 group_ver = 4;
+  // 个人列表移除时间，毫秒；0:在列表中；删除好友、本人拉黑、退群或群关闭等置正数，与deleted_ts独立
+  // gorm: column:removed_ts
+  uint64 removed_ts = 5;
+  // 私聊为friend.remark的冗余投影，好友备注变更同事务同步；群/频道为本人独立备注；空表示未设置
+  // gorm: column:remark
+  string remark = 6;
+  // 成员状态，与conversation_member同步；0:有效 1:主动退出 2:被移除 3:封禁加入
+  // gorm: column:member_status
+  uint32 member_status = 7;
+  // 成员角色，与conversation_member同步；0:普通成员 1:管理员 2:群主/频道主
+  // gorm: column:role
+  uint32 role = 8;
+  // 可见历史最小SEQ，与conversation_member同步；列表读取不回查成员分表
+  // gorm: column:min_visible_seq
+  uint64 min_visible_seq = 9;
+  // 本人清空历史截止SEQ，与conversation_member同步
+  // gorm: column:clear_seq
+  uint64 clear_seq = 10;
+  // 个人会话行版本，每次有效操作递增；设置按期望版本CAS；已读另存消息库
+  // gorm: column:state_ver
+  uint64 state_ver = 11;
+  // 手动标为未读；独立于已读游标和未读数
+  // gorm: column:unread_mark
+  uint32 unread_mark = 12;
+  // 免打扰截止时间，毫秒；0:关闭 18446744073709551615:永久
+  // gorm: column:mute_until_ts
+  uint64 mute_until_ts = 13;
+  // 0:主列表 1:归档；自定义筛选文件夹另建多对多关系
+  // gorm: column:folder_id
+  uint32 folder_id = 14;
+  // 当前文件夹内置顶顺序；0:未置顶；正数越小越靠前
+  // gorm: column:pinned_order
+  uint32 pinned_order = 15;
+  // 移除个人会话时的共享SEQ水位；之后有可见新消息则读取时重新显示
+  // gorm: column:hidden_seq
+  uint64 hidden_seq = 16;
+  // 首次创建个人会话时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 17;
+  // 个人会话状态更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 18;
+  // 仅从本人会话列表移除的时间，毫秒；0:显示
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 19;
+}
+
+// 会话列表公开资料投影；字段独立连续编号，不含创建者、简介及创建/更新时间。
+message ConversationListInfo {
+  // 会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // 1:私聊（含收藏消息） 2:群聊 3:广播频道
+  // gorm: column:conv_type
+  uint32 conv_type = 2;
+  // 0:正常 1:关闭（禁止发送）
+  // gorm: column:conv_status
+  uint32 conv_status = 3;
+  // 成员权限位图
+  // gorm: column:permissions
+  uint64 permissions = 4;
+  // 群/频道共享头像；私聊展示头像取对方资料
+  // gorm: column:avatar
+  string avatar = 5;
+  // 群/频道标题；私聊展示名取对方资料或联系人备注
+  // gorm: column:conv_name
+  string conv_name = 6;
+  // 全群清空历史的截止SEQ，含该序号；0:未清空；仅递增，可见范围还受成员min_visible_seq及个人clear_seq限制
+  // gorm: column:clear_seq
+  uint64 clear_seq = 7;
+  // 会话有效成员数缓存，统计member_status=0的成员，由成员变更事务维护；普通私聊2人，收藏消息1人
+  // gorm: column:member_count
+  uint32 member_count = 8;
+  // 群会话成员加入/移除/退出时ver自增
+  // gorm: column:member_ver
+  uint64 member_ver = 9;
+}
+
+// 会话列表个人设置投影；字段独立连续编号，不含创建/更新时间。
+message ConversationListSettings {
+  // 所属用户UID
+  // gorm: column:uid
+  uint64 uid = 1;
+  // 会话ID
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 会话类型投影，与conversation一致；0:待回填 1:私聊 2:群聊 3:频道
+  // gorm: column:conv_type
+  uint32 conv_type = 3;
+  // 本行最近群列表变更对应user_list_state(uid,2).ver；独立于state_ver；0:存量基线或已清理墓碑
+  // gorm: column:group_ver
+  uint64 group_ver = 4;
+  // 个人列表移除时间，毫秒；0:在列表中；删除好友、本人拉黑、退群或群关闭等置正数，与deleted_ts独立
+  // gorm: column:removed_ts
+  uint64 removed_ts = 5;
+  // 私聊为friend.remark的冗余投影，好友备注变更同事务同步；群/频道为本人独立备注；空表示未设置
+  // gorm: column:remark
+  string remark = 6;
+  // 成员状态，与conversation_member同步；0:有效 1:主动退出 2:被移除 3:封禁加入
+  // gorm: column:member_status
+  uint32 member_status = 7;
+  // 成员角色，与conversation_member同步；0:普通成员 1:管理员 2:群主/频道主
+  // gorm: column:role
+  uint32 role = 8;
+  // 可见历史最小SEQ，与conversation_member同步；列表读取不回查成员分表
+  // gorm: column:min_visible_seq
+  uint64 min_visible_seq = 9;
+  // 本人清空历史截止SEQ，与conversation_member同步
+  // gorm: column:clear_seq
+  uint64 clear_seq = 10;
+  // 个人会话行版本，每次有效操作递增；设置按期望版本CAS；已读另存消息库
+  // gorm: column:state_ver
+  uint64 state_ver = 11;
+  // 手动标为未读；独立于已读游标和未读数
+  // gorm: column:unread_mark
+  uint32 unread_mark = 12;
+  // 免打扰截止时间，毫秒；0:关闭 18446744073709551615:永久
+  // gorm: column:mute_until_ts
+  uint64 mute_until_ts = 13;
+  // 0:主列表 1:归档；自定义筛选文件夹另建多对多关系
+  // gorm: column:folder_id
+  uint32 folder_id = 14;
+  // 当前文件夹内置顶顺序；0:未置顶；正数越小越靠前
+  // gorm: column:pinned_order
+  uint32 pinned_order = 15;
+  // 移除个人会话时的共享SEQ水位；之后有可见新消息则读取时重新显示
+  // gorm: column:hidden_seq
+  uint64 hidden_seq = 16;
+  // 仅从本人会话列表移除的时间，毫秒；0:显示
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 17;
+}
+
+// 会话同步的共享资料版本，仅用于变化发现，不授予访问权限。
+message ConversationVersion {
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // gorm: column:sync_ver
+  uint64 sync_ver = 2;
+}
+// 本人会话关系及设置的紧凑版本；有效关系集合用于检测新增和移除。
+message UserConversationVersion {
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // gorm: column:state_ver
+  uint64 state_ver = 2;
+  // 重建个人行时版本可能重复，详情缓存还需核对入群和清空边界。
+  // gorm: column:min_visible_seq
+  uint64 min_visible_seq = 3;
+  // gorm: column:clear_seq
+  uint64 clear_seq = 4;
+  // 个人行创建时间，区分重建前后的个人设置。
+  // gorm: column:created_ts
+  uint64 created_ts = 5;
+}
+
+// 持久同步索引的已提交位置。
+message ConversationSyncPosition {
+  // gorm: column:state_id
+  string state_id = 1;
+  // gorm: column:revision
+  uint64 revision = 2;
+}
+message ConversationSyncChange {
+  // gorm: column:uid
+  uint64 uid = 1;
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // gorm: column:revision
+  uint64 revision = 3;
+}
+
+// 名片基础资料；已登录用户按分享目标ID读取，不包含成员名单、公告或内部状态水位。
+message GroupCard {
+  // 群ID。
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // 群名称。
+  // gorm: column:conv_name
+  string conv_name = 2;
+  // 共享头像资源ID。
+  // gorm: column:avatar
+  string avatar = 3;
+  // 群简介。
+  // gorm: column:about
+  string about = 4;
+  // 当前有效成员人数。
+  // gorm: column:member_count
+  uint32 member_count = 5;
+  // 0正常，1已解散。
+  // gorm: column:conv_status
+  uint32 conv_status = 6;
+}

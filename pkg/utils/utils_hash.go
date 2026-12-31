@@ -5,12 +5,10 @@ package utils
 
 import (
 	"crypto/sha256"
-	"fmt"
+	"encoding/hex"
 )
 
-func HashSha256(text string) string {
-	hash := sha256.New()
-	hash.Write([]byte(text))
-
-	return fmt.Sprintf("%x", hash.Sum(nil))
+func SHA256(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }

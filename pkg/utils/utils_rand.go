@@ -1,30 +1,45 @@
 package utils
 
 import (
-	"math/rand"
+	"crypto/rand"
+	"errors"
+	"io"
+	"math/big"
 	"strconv"
-	"time"
 )
 
-// 随机数范围为0-9的数字
-const numSet = "0123456789"
-
-func Rand(len int) string {
-	// 产生一个以当前时间为种子的随机数生成器
-	rand.Seed(time.Now().UnixNano())
-	// 容器,用于存放结果
-	b := make([]byte, len)
-	for i := range b {
-		// 产生0-9的随机索引
-		r := rand.Intn(10)
-		// 选择随机数字并存入结果容器
-		b[i] = numSet[r]
-	}
-	// 转换为字符串并输出
-	return string(b)
+// RandomDigits returns cryptographically random decimal digits.
+func RandomDigits(length int) (string, error) {
+	return randomDigits(rand.Reader, length)
 }
 
-func GetVerificationCode() string {
-	rand.Seed(time.Now().UnixNano())
-	return strconv.Itoa(rand.Intn(900000) + 100000)
+func randomDigits(entropy io.Reader, length int) (string, error) {
+	if length < 0 {
+		return "", errors.New("length must be nonnegative")
+	}
+	digits := make([]byte, length)
+	radix := big.NewInt(10)
+	for i := range digits {
+		n, err := rand.Int(entropy, radix)
+		if err != nil {
+			return "", err
+		}
+		digits[i] = '0' + byte(n.Int64())
+	}
+	return string(digits), nil
+}
+
+// VerificationCode returns a six-digit code with a nonzero first digit.
+func VerificationCode() (string, error) {
+	return verificationCode(rand.Reader)
+}
+
+func verificationCode(entropy io.Reader) (string, error) {
+	const minVerificationCode = 100_000
+	const maxVerificationCode = 999_999
+	n, err := rand.Int(entropy, big.NewInt(maxVerificationCode-minVerificationCode+1))
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(n.Int64()+minVerificationCode, 10), nil
 }

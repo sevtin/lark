@@ -34,10 +34,6 @@ const (
 	// Fields.
 	fColorTable         = 1 << 7
 	fColorTableBitsMask = 7
-
-	// Graphic control flags.
-	gcTransparentColorSet = 1 << 0
-	gcDisposalMethodMask  = 7 << 2
 )
 
 // Disposal Methods.
@@ -82,21 +78,12 @@ func readByte(r io.ByteReader) (byte, error) {
 type decoder struct {
 	r reader
 
-	// From header.
-	vers            string
-	width           int
-	height          int
-	loopCount       int
-	delayTime       int
-	backgroundIndex byte
-	disposalMethod  byte
+	width  int
+	height int
 
 	// From image descriptor.
 	imageFields byte
-
-	// From graphics control.
-	transparentIndex    byte
-	hasTransparentIndex bool
+	framePixels int64
 
 	// Computed.
 	hasGlobalColorTable bool
@@ -213,7 +200,7 @@ func (b *blockReader) close() error {
 }
 
 // decode reads a GIF image from r and stores the result in d.
-func (d *decoder) decode(r io.Reader, configOnly bool) error {
+func (d *decoder) decode(r io.Reader) error {
 	// Add buffering if r does not provide ReadByte.
 	if rr, ok := r.(reader); ok {
 		d.r = rr
@@ -221,14 +208,9 @@ func (d *decoder) decode(r io.Reader, configOnly bool) error {
 		d.r = bufio.NewReader(r)
 	}
 
-	d.loopCount = -1
-
 	err := d.readHeaderAndScreenDescriptor()
 	if err != nil {
 		return err
-	}
-	if configOnly {
-		return nil
 	}
 
 	for {
@@ -264,14 +246,13 @@ func (d *decoder) readHeaderAndScreenDescriptor() error {
 	if err != nil {
 		return fmt.Errorf("gif: reading header: %v", err)
 	}
-	d.vers = string(d.tmp[:6])
-	if d.vers != "GIF87a" && d.vers != "GIF89a" {
-		return fmt.Errorf("gif: can't recognize format %q", d.vers)
+	version := string(d.tmp[:6])
+	if version != "GIF87a" && version != "GIF89a" {
+		return fmt.Errorf("gif: can't recognize format %q", version)
 	}
 	d.width = int(d.tmp[6]) + int(d.tmp[7])<<8
 	d.height = int(d.tmp[8]) + int(d.tmp[9])<<8
 	if fields := d.tmp[10]; fields&fColorTable != 0 {
-		d.backgroundIndex = d.tmp[11]
 		// readColorTable overwrites the contents of d.tmp, but that's OK.
 		if err = d.readColorTable(fields); err != nil {
 			return err
@@ -296,43 +277,21 @@ func (d *decoder) readExtension() error {
 	if err != nil {
 		return fmt.Errorf("gif: reading extension: %v", err)
 	}
-	size := 0
 	switch extension {
-	case eText:
-		size = 13
 	case eGraphicControl:
 		return d.readGraphicControl()
-	case eComment:
-		// nothing to do but read the data.
-	case eApplication:
-		b, err := readByte(d.r)
+	case eText, eApplication:
+		size, err := d.readBlock()
 		if err != nil {
-			return fmt.Errorf("gif: reading extension: %v", err)
+			return fmt.Errorf("gif: reading extension header: %w", err)
 		}
-		// The spec requires size be 11, but Adobe sometimes uses 10.
-		size = int(b)
+		if size == 0 {
+			return errors.New("gif: missing extension header")
+		}
+	case eComment:
+		// Comments consist only of data sub-blocks.
 	default:
 		return fmt.Errorf("gif: unknown extension 0x%.2x", extension)
-	}
-	if size > 0 {
-		if err := readFull(d.r, d.tmp[:size]); err != nil {
-			return fmt.Errorf("gif: reading extension: %v", err)
-		}
-	}
-
-	// Application Extension with "NETSCAPE2.0" as string and 1 in data means
-	// this extension defines a loop count.
-	if extension == eApplication && string(d.tmp[:size]) == "NETSCAPE2.0" {
-		n, err := d.readBlock()
-		if err != nil {
-			return fmt.Errorf("gif: reading extension: %v", err)
-		}
-		if n == 0 {
-			return nil
-		}
-		if n == 3 && d.tmp[0] == 1 {
-			d.loopCount = int(d.tmp[1]) | int(d.tmp[2])<<8
-		}
 	}
 	for {
 		n, err := d.readBlock()
@@ -352,13 +311,7 @@ func (d *decoder) readGraphicControl() error {
 	if d.tmp[0] != 4 {
 		return fmt.Errorf("gif: invalid graphic control extension block size: %d", d.tmp[0])
 	}
-	flags := d.tmp[1]
-	d.disposalMethod = (flags & gcDisposalMethodMask) >> 2
-	d.delayTime = int(d.tmp[2]) | int(d.tmp[3])<<8
-	if flags&gcTransparentColorSet != 0 {
-		d.transparentIndex = d.tmp[4]
-		d.hasTransparentIndex = true
-	}
+
 	if d.tmp[5] != 0 {
 		return fmt.Errorf("gif: invalid graphic control extension block terminator: %d", d.tmp[5])
 	}
@@ -385,16 +338,16 @@ func (d *decoder) readImageDescriptor() error {
 	if litWidth < 2 || litWidth > 8 {
 		return fmt.Errorf("gif: pixel size in decode out of range: %d", litWidth)
 	}
-	// A wonderfully Go-like piece of magic.
+	// LZW reads across GIF sub-block boundaries.
 	br := &blockReader{d: d}
 	lzwr := lzw.NewReader(br, lzw.LSB, int(litWidth))
 	defer lzwr.Close()
 
-	if _, err := io.Copy(io.Discard, lzwr); err != nil {
-		if err != io.ErrUnexpectedEOF {
-			return fmt.Errorf("gif: reading image data: %v", err)
+	if _, err := io.CopyN(io.Discard, lzwr, d.framePixels); err != nil {
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return errNotEnough
 		}
-		return errNotEnough
+		return fmt.Errorf("gif: reading image data: %w", err)
 	}
 
 	// In theory, both lzwr and br should be exhausted. Reading from them
@@ -406,7 +359,7 @@ func (d *decoder) readImageDescriptor() error {
 	// library) does not enforce this, so we also accept lzwr returning
 	// io.ErrUnexpectedEOF (meaning that the encoded stream hit io.EOF
 	// before the LZW decoder saw an explicit end code), provided that
-	// the io.ReadFull call above successfully read len(m.Pix) bytes.
+	// the copy above successfully read all expected pixels.
 	// See https://golang.org/issue/9856 for an example GIF.
 	if n, err := lzwr.Read(d.tmp[256:257]); n != 0 || (err != io.EOF && err != io.ErrUnexpectedEOF) {
 		if err != nil {
@@ -437,6 +390,7 @@ func (d *decoder) checkImageFromDescriptor() error {
 	width := int(d.tmp[4]) + int(d.tmp[5])<<8
 	height := int(d.tmp[6]) + int(d.tmp[7])<<8
 	d.imageFields = d.tmp[8]
+	d.framePixels = int64(width) * int64(height)
 
 	// The GIF89a spec, Section 20 (Image Descriptor) says: "Each image must
 	// fit within the boundaries of the Logical Screen, as defined in the
@@ -474,13 +428,13 @@ func (d *decoder) readBlock() (int, error) {
 
 func CountGIFFrames(r io.Reader) (int, error) {
 	var d decoder
-	if err := d.decode(r, false); err != nil {
+	if err := d.decode(r); err != nil {
 		return -1, err
 	}
 	return d.imageCount, nil
 }
 
-func GenGIFData(width, height uint16, nFrames int) []byte {
+func GenerateGIFData(width, height uint16, nFrames int) []byte {
 	header := []byte{
 		'G', 'I', 'F', '8', '9', 'a', // header
 		0, 0, 0, 0, // width and height

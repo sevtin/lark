@@ -1,0 +1,260 @@
+syntax = "proto3";
+package pb_history;
+option go_package = "lark/pkg/proto/pb_history;pb_history";
+import "pkg/proto/pb_msg/msg_body.proto";
+service HistoryService {
+  rpc List(ListReq) returns (ListResp);
+  rpc Sync(SyncReq) returns (SyncResp);
+  rpc BatchGet(BatchGetReq) returns (BatchGetResp);
+  rpc Result(ResultReq) returns (ResultResp);
+  rpc PinnedList(PinnedListReq) returns (PinnedListResp);
+  rpc ReaderList(ReaderListReq) returns (ReaderListResp);
+}
+message ListReq {
+  // 可信登录UID，仅由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话类型：1私聊，2群聊，3频道。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 2;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 排他SEQ游标；0从该方向起点开始。
+  uint64 seq = 4;
+  // 查询方向：backward倒序，forward正序；省略默认backward。
+  // binding: omitempty,oneof=backward forward
+  string direction = 5;
+  // 每页条数；0默认20，最大100。
+  // binding: omitempty,lte=100
+  uint32 limit = 6;
+  // 显式获取私聊对端已读快照；打开会话、重连和校准首请求使用，普通翻页省略。
+  bool include_peer_read = 7;
+  // 固定历史范围的续页凭证；续页不再混用seq/direction。
+  string cursor = 8;
+  // 当前读取权限指纹，首次初始化省略。
+  string access_fingerprint = 9;
+}
+message PinnedListReq {
+  // 可信登录UID，仅由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话类型：1私聊，2群聊，3频道。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 2;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 排他置顶ID游标；0从最新开始。
+  uint64 before_id = 4;
+  // 每页条数；0默认20，最大100。
+  // binding: omitempty,lte=100
+  uint32 limit = 5;
+}
+message ReaderListReq {
+  // 可信登录UID，仅由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话类型：1私聊，2群聊，3频道。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 2;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 目标消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 排他UID游标；0从最小UID开始。
+  uint64 after_uid = 5;
+  // 每页条数；0默认20，最大100。
+  // binding: omitempty,lte=100
+  uint32 limit = 6;
+}
+message ListData {
+  // 按查询方向排列的可见消息。
+  repeated pb_msg.Message items = 1;
+  // 下一页SEQ；过滤后空页仍须按has_more继续。
+  uint64 next_seq = 2;
+  // 是否仍有候选记录；空页也可能为true。
+  bool has_more = 3;
+  // 仅include_peer_read=true且双方不同的私聊返回对端已读水位；群聊及收藏消息不设置。
+  optional uint64 peer_read_seq = 4;
+  ReadPosition position = 5;
+  // 本页实际检查的闭区间；空范围不设置。
+  CoveredRange covered_range = 6;
+  string next_cursor = 7;
+  // 仅无游标的最新倒序首页返回；普通翻页不能替换消息同步基线。
+  string sync_token = 8;
+}
+message PinnedMessage {
+  // 置顶记录ID。
+  uint64 pin_id = 1;
+  // 置顶时间，Unix毫秒。
+  uint64 pinned_ts = 2;
+  // 当前可见消息正文。
+  pb_msg.Message message = 3;
+}
+message PinnedListData {
+  // 按置顶ID倒序排列的可见记录。
+  repeated PinnedMessage items = 1;
+  // 下一页置顶ID游标。
+  uint64 next_id = 2;
+  // 是否仍有候选记录；空页也可能为true。
+  bool has_more = 3;
+}
+message Reader {
+  // 已读成员UID。
+  uint64 uid = 1;
+  // 已读水位SEQ。
+  uint64 read_seq = 2;
+  // 当前用户昵称。
+  string nickname = 3;
+  // 小头像地址。
+  string avatar_small = 4;
+  // 中头像地址。
+  string avatar_medium = 5;
+  // 大头像地址。
+  string avatar_large = 6;
+  // 当前请求用户设置的好友备注；非好友为空。
+  string remark = 7;
+}
+message ReaderListData {
+  // 按UID正序排列的有效已读成员。
+  repeated Reader items = 1;
+  // 下一页已读UID游标。
+  uint64 next_uid = 2;
+  // 是否仍有候选记录；空页也可能为true。
+  bool has_more = 3;
+}
+message ListResp {
+  // 业务状态码，0表示成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 历史分页数据。
+  ListData data = 3;
+}
+message PinnedListResp {
+  // 业务状态码，0表示成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 置顶分页数据。
+  PinnedListData data = 3;
+}
+message ReaderListResp {
+  // 业务状态码，0表示成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 已读分页数据。
+  ReaderListData data = 3;
+}
+
+// 本次权威读取位置；event_seq不是消息SEQ，也不是增量消费位置。
+message ReadPosition {
+  string server_epoch = 1;
+  string access_fingerprint = 2;
+  uint64 observed_event_seq = 3;
+  uint64 history_lower_seq = 4;
+  uint64 current_msg_seq = 5;
+}
+message CoveredRange {
+  uint64 lower_seq = 1;
+  uint64 upper_seq = 2;
+}
+// 消息级增量入口，只消费List给出的基线或本接口续页凭证。
+message SyncReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 2;
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // binding: required,max=4096
+  string sync_token = 4;
+  // binding: max=4096
+  string cursor = 5;
+  // binding: omitempty,lte=100
+  uint32 limit = 6;
+}
+enum MessageAvailability {
+  MESSAGE_AVAILABILITY_UNSPECIFIED = 0;
+  MESSAGE_AVAILABILITY_VISIBLE = 1;
+  MESSAGE_AVAILABILITY_REVOKED = 2;
+  MESSAGE_AVAILABILITY_UNAVAILABLE = 3;
+}
+enum CommandResultState {
+  COMMAND_RESULT_UNKNOWN = 0;
+  COMMAND_RESULT_COMMITTED = 1;
+  COMMAND_RESULT_REJECTED = 2;
+}
+message MessageState {
+  uint64 msg_seq = 1;
+  // visible、revoked或unavailable；unavailable不透露隐藏原因。
+  MessageAvailability availability = 2;
+  pb_msg.Message message = 3;
+}
+message SyncData {
+  ReadPosition position = 1;
+  repeated MessageState items = 2;
+  string next_cursor = 3;
+  bool has_more = 4;
+  // 仅末页返回新的基线。
+  string sync_token = 5;
+  // 无法安全公开失效目标时，客户端校准缓存并重新扫描受影响窗口。
+  CoveredRange invalidated_range = 6;
+}
+message SyncResp {
+  int32 code = 1;
+  string msg = 2;
+  SyncData data = 3;
+}
+message BatchGetReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 2;
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // binding: required,min=1,max=100,unique,dive,gt=0
+  repeated uint64 seqs = 4;
+  // binding: required
+  string access_fingerprint = 5;
+}
+message BatchGetData {
+  ReadPosition position = 1;
+  // 严格按输入顺序返回，每个位置必须有结果。
+  repeated MessageState items = 2;
+}
+message BatchGetResp {
+  int32 code = 1;
+  string msg = 2;
+  BatchGetData data = 3;
+}
+message ResultReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // binding: required,oneof=send forward update recall delete mark_read pin unpin
+  string operation = 3;
+  // binding: required,uuid
+  string request_uuid = 4;
+  // binding: required
+  string expected_server_epoch = 5;
+}
+message ResultData {
+  string server_epoch = 1;
+  // unknown、committed或rejected；unknown不表示失败或从未入队。
+  CommandResultState state = 2;
+  uint64 msg_seq = 3;
+  uint64 srv_msg_id = 4;
+  int32 result_code = 5;
+  string result_msg = 6;
+}
+message ResultResp {
+  int32 code = 1;
+  string msg = 2;
+  ResultData data = 3;
+}

@@ -1,0 +1,15 @@
+# Isolated integration dependencies; never mounts the production init/reset scripts.
+services:
+  mysql:
+    image: mysql:8.0.36
+    environment:
+      MYSQL_ROOT_PASSWORD: swallow-test
+    ports:
+      - '127.0.0.1:23306:3306'
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '--protocol=TCP', '-h', '127.0.0.1', '-pswallow-test']
+      interval: 2s
+      timeout: 2s
+      retries: 60

@@ -1,0 +1,167 @@
+syntax = "proto3";
+package dto_friend;
+option go_package = "lark/pkg/proto/dto_friend;dto_friend";
+import "pkg/proto/dto_user/user.proto";
+
+// 本人有效好友的资料与个人备注，公开资料不包含用户本人私有字段。
+message FriendDetail {
+  // 好友UID。
+  // gorm: column:friend_uid
+  uint64 friend_uid = 1;
+  // 私聊会话ID。
+  // gorm: column:conv_id
+  uint64 conv_id = 2;
+  // 本人为好友设置的备注。
+  // gorm: column:remark
+  string remark = 3;
+  // 好友公开资料。
+  // gorm: -
+  dto_user.PublicProfile profile = 4;
+  // 本人是否已将好友拉黑。
+  // gorm: -
+  bool blocked = 5;
+  // 好友是否已将本人拉黑。
+  // gorm: -
+  bool blocked_by = 6;
+}
+
+message Friend {
+  // 好友关系ID，雪花ID
+  // gorm: column:relation_id
+  uint64 relation_id = 1;
+  // 所属用户UID
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 好友UID，不允许等于uid
+  // gorm: column:friend_uid
+  uint64 friend_uid = 3;
+  // 双方私聊会话ID，关联conversation.conv_id；0:尚未建立私聊
+  // gorm: column:conv_id
+  uint64 conv_id = 4;
+  // 本人设置的好友备注，不同步对方
+  // gorm: column:remark
+  string remark = 5;
+  // 添加来源；0:未知 1:账户ID 2:手机号 3:群聊 4:名片
+  // gorm: column:source
+  uint32 source = 6;
+  // 本关系最近变更的user_list_state(uid,1).ver；0:存量全量基线，在线变更必须分配正版本
+  // gorm: column:ver
+  uint64 ver = 7;
+  // 首次建立关系时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 8;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 9;
+  // 删除时间，毫秒；0:有效好友
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 10;
+  // 本页批量补充的公开昵称，不属于好友关系表字段
+  // gorm: -
+  string nickname = 11;
+  // 本页批量补充的公开小头像
+  // gorm: -
+  string avatar_small = 12;
+  // 本人是否拉黑该好友；增量为true时移除通讯录项，底层好友关系仍有效。
+  // gorm: -
+  bool blocked = 13;
+}
+
+message UserBlock {
+  // 黑名单关系ID，雪花ID
+  // gorm: column:block_id
+  uint64 block_id = 1;
+  // 拉黑操作人UID
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 被拉黑用户UID，不允许等于uid
+  // gorm: column:blocked_uid
+  uint64 blocked_uid = 3;
+  // 首次拉黑时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 4;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 5;
+  // 解除拉黑时间，毫秒；0:拉黑中
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 6;
+  // 被拉黑用户的公开昵称，本页批量补充。
+  // gorm: -
+  string nickname = 7;
+  // 被拉黑用户的公开小头像，本页批量补充。
+  // gorm: -
+  string avatar_small = 8;
+}
+
+message FriendRequest {
+  // 好友申请ID，雪花ID
+  // gorm: column:request_id
+  uint64 request_id = 1;
+  // 申请人UID
+  // gorm: column:sender_uid
+  uint64 sender_uid = 2;
+  // 接收人UID，不允许等于sender_uid
+  // gorm: column:receiver_uid
+  uint64 receiver_uid = 3;
+  // 申请说明
+  // gorm: column:request_msg
+  string request_msg = 4;
+  // 添加来源，与friend.source一致
+  // gorm: column:source
+  uint32 source = 5;
+  // 0:待处理 1:已同意 2:已拒绝 3:已撤销 4:已过期
+  // gorm: column:status
+  uint32 status = 6;
+  // 处理人UID；0:未处理或系统处理
+  // gorm: column:handler_uid
+  uint64 handler_uid = 7;
+  // 处理说明
+  // gorm: column:handle_msg
+  string handle_msg = 8;
+  // 处理时间，毫秒；0:未处理
+  // gorm: column:handled_ts
+  uint64 handled_ts = 9;
+  // 申请到期时间，毫秒；0:不过期
+  // gorm: column:expires_ts
+  uint64 expires_ts = 10;
+  // 申请时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 11;
+  // 更新时间，毫秒
+  // gorm: column:updated_ts
+  uint64 updated_ts = 12;
+  // 全局删除时间，毫秒；0:未删除，不用于单方隐藏申请
+  // gorm: column:deleted_ts
+  uint64 deleted_ts = 13;
+  // 本页对方的公开昵称；收到的申请取申请人，发出的申请取接收人
+  // gorm: -
+  string nickname = 14;
+  // 本页对方的公开小头像
+  // gorm: -
+  string avatar_small = 15;
+}
+
+message UserListState {
+  // 同步状态ID，雪花ID；重建同步流时重新生成，作为游标代次
+  // gorm: column:state_id
+  uint64 state_id = 1;
+  // 所属用户UID，也是分片路由键
+  // gorm: column:uid
+  uint64 uid = 2;
+  // 列表类型；1:好友 2:参加的群，不包含私聊及隐藏会话状态
+  // gorm: column:list_type
+  uint32 list_type = 3;
+  // 最新已提交变更版本；在持有本行排他锁的事务中递增
+  // gorm: column:ver
+  uint64 ver = 4;
+  // 增量有效下界；好友已清理墓碑的版本上界，群已清理墓碑版本的上界；cursor小于此值必须重新全量
+  // gorm: column:floor_ver
+  uint64 floor_ver = 5;
+  // 创建时间，毫秒
+  // gorm: column:created_ts
+  uint64 created_ts = 6;
+  // 最近变更或清理时间，毫秒，不作为同步游标
+  // gorm: column:updated_ts
+  uint64 updated_ts = 7;
+}

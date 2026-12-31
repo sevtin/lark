@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="jade" x2=".85" y2="1">
+      <stop stop-color="#20bc99"/><stop offset="1" stop-color="#00775f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="20" fill="url(#jade)"/>
+  <path fill="#fff" d="M32 13c12 0 21 7.6 21 18.5S44 50 32 50c-3 0-6-.5-8.6-1.5L13 52l2.8-10C12.7 39 11 35.5 11 31.5 11 20.6 20 13 32 13Z"/>
+  <path fill="#00866b" d="m19 30 26-10-8 22-7-7 10-11-13 9Z"/>
+  <path fill="#53d8b6" d="m27 33 13-9-10 11-3 5Z"/>
+</svg>

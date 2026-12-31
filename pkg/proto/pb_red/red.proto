@@ -1,0 +1,270 @@
+syntax = "proto3";
+package pb_red;
+option go_package = "lark/pkg/proto/pb_red;pb_red";
+import "pkg/proto/dto_red/red.proto";
+
+// RedService 对外业务，身份由HTTP接入层显式注入。
+service RedService {
+  rpc Send(SendReq) returns (SendResp);
+  rpc Claim(ClaimReq) returns (ClaimResp);
+  rpc Detail(DetailReq) returns (DetailResp);
+  rpc Result(ResultReq) returns (ResultResp);
+  rpc SentList(SentListReq) returns (SentListResp);
+  rpc ReceivedList(ReceivedListReq) returns (ReceivedListResp);
+}
+
+// RedMaintenanceService 仅供scheduler持凭证调用，不注册HTTP路由。
+service RedMaintenanceService {
+  rpc ProcessEnvelopeReturn(ProcessEnvelopeReturnReq) returns (ProcessEnvelopeReturnResp);
+}
+
+// EnvelopeData 业务数据。
+message EnvelopeData {
+  // 有权读取的红包详情
+  dto_red.EnvelopeView envelope = 1;
+  // 本人成功领取事实
+  dto_red.ClaimView my_claim = 2;
+  // 有权查看的领取明细，最多200条
+  repeated dto_red.ClaimView claims = 3;
+  // 数据库当前时间，毫秒
+  uint64 server_ts = 4;
+  // 当前用户是否可以发起领取；服务端仍会在领取时重新验证。
+  bool can_claim = 5;
+  // 原出资会话类型，1:私聊 2:群聊。
+  uint32 conv_type = 6;
+  // 发送人当前展示名；群昵称优先于公开昵称。
+  string sender_name = 7;
+  // 发送人当前公开小头像资源ID。
+  string sender_avatar = 8;
+}
+
+// SendData 业务数据。
+message SendData {
+  // 1已出资提交，0结果未知
+  uint32 request_state = 1;
+  // 红包ID
+  uint64 envelope_id = 2;
+  // 领取截止时间，毫秒
+  uint64 expires_ts = 3;
+  // 红包当前状态
+  uint32 status = 4;
+}
+
+// SentListData 业务数据。
+message SentListData {
+  // 本人发出红包
+  repeated dto_red.EnvelopeView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// ReceivedListData 业务数据。
+message ReceivedListData {
+  // 本人成功领取
+  repeated dto_red.ClaimView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// ReturnResultData 业务数据。
+message ReturnResultData {
+  // 1已退回 2已结算 3未到期/重试时间 4锁竞争
+  uint32 outcome = 1;
+}
+
+// SendReq 请求参数。
+message SendReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+  // 目标会话ID
+  // binding: required,gt=0
+  uint64 conv_id = 4;
+  // 会话类型，1私聊或2群聊
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 5;
+  // 金额，最小货币单位分
+  // binding: required,gte=1
+  // json: string
+  uint64 amount = 6;
+  // 6位数字支付密码，不记录日志
+  // binding: required,len=6,numeric
+  string pay_password = 7;
+  // 1等额 2随机
+  // binding: required,oneof=1 2
+  uint32 envelope_type = 8;
+  // 1私聊对方，2发出时已在群内且领取时仍有效的成员，3群内单人成员专属
+  // binding: required,oneof=1 2 3
+  uint32 receiver_type = 9;
+  // 红包份数，私聊为1，群聊最多200份
+  // binding: required,gt=0
+  uint32 total_count = 10;
+  // 专属红包恰好一名群成员；私聊和全群红包不传
+  repeated uint64 receiver_uids = 11;
+  // 祝福语
+  // binding: max=128
+  string wishing = 12;
+}
+
+// SendResp 业务数据。
+message SendResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  SendData data = 3;
+}
+
+// ClaimReq 请求参数。
+message ClaimReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 红包ID
+  // binding: required,gt=0
+  uint64 envelope_id = 3;
+}
+
+// ClaimResp 业务数据。
+message ClaimResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  dto_red.ClaimView data = 3;
+}
+
+// DetailReq 请求参数。
+message DetailReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 红包ID
+  // binding: required,gt=0
+  uint64 envelope_id = 3;
+}
+
+// DetailResp 业务数据。
+message DetailResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  EnvelopeData data = 3;
+}
+
+// ResultReq 请求参数。
+message ResultReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+}
+
+// ResultResp 业务数据。
+message ResultResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  SendData data = 3;
+}
+
+// SentListReq 请求参数。
+message SentListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// SentListResp 业务数据。
+message SentListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  SentListData data = 3;
+}
+
+// ReceivedListReq 请求参数。
+message ReceivedListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// ReceivedListResp 业务数据。
+message ReceivedListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  ReceivedListData data = 3;
+}
+
+// ProcessEnvelopeReturnReq 请求参数。
+message ProcessEnvelopeReturnReq {
+  // 内部系统候选ID，不代表已获退款授权
+  uint64 envelope_id = 1;
+}
+
+// ProcessEnvelopeReturnResp 业务数据。
+message ProcessEnvelopeReturnResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  ReturnResultData data = 3;
+}

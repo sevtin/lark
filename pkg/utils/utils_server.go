@@ -1,68 +1,43 @@
 package utils
 
 import (
-	"lark/pkg/proto/pb_enum"
+	"net"
+	"strconv"
 	"strings"
 )
 
-func GetMsgGatewayServer(in string) (server string, serverId int64, port int) {
-	defer func() {
-		if server == "" {
-			server = "lark_msg_gateway_server"
-			port = 7301
-			serverId = 1
+const (
+	defaultMessageGatewayName = "lark_msg_gateway_server"
+	defaultMessageGatewayID   = 1
+	defaultMessageGatewayPort = 7301
+)
+
+// ParseMessageGateway returns the default gateway for malformed configuration.
+func ParseMessageGateway(value string) (server string, serverID int64, port int) {
+	parts := strings.Split(value, ":")
+	if len(parts) == 3 && strings.TrimSpace(parts[0]) != "" {
+		id, idErr := strconv.ParseInt(parts[1], 10, 64)
+		port, portErr := strconv.ParseUint(strings.TrimPrefix(parts[2], "+"), 10, 16)
+		if idErr == nil && portErr == nil && id > 0 && port > 0 {
+			return strings.TrimSpace(parts[0]), id, int(port)
 		}
-	}()
-	arr := strings.Split(in, ":")
-	if len(arr) != 3 {
-		return
 	}
-	server = arr[0]
-	serverId, _ = ToInt64(arr[1])
-	port, _ = ToInt(arr[2])
-	return
+	return defaultMessageGatewayName, defaultMessageGatewayID, defaultMessageGatewayPort
 }
 
-func GetServer(key string) (name string, port string) {
-	var (
-		index int
-		str   string
-	)
-	index = strings.LastIndex(key, "///")
-	str = key[index+len("///"):]
-	index = strings.Index(str, "/")
-	name = str[:index]
-	index = strings.LastIndex(key, ":")
-	port = key[index+len(":"):]
-	return
-}
-
-func GetServerId(val int64) (ios, android, mac, windows, web int64) {
-	ios = val / 10000
-	android = val / 1000 % 10
-	mac = val / 100 % 10
-	windows = val / 10 % 10
-	web = val % 10
-	return
-}
-
-func NewServerId(old int64, serverId int64, platform pb_enum.PLATFORM_TYPE) int64 {
-	ios := old / 10000
-	android := old / 1000 % 10
-	mac := old / 100 % 10
-	windows := old / 10 % 10
-	web := old % 10
-	switch platform {
-	case pb_enum.PLATFORM_TYPE_IOS:
-		ios = serverId
-	case pb_enum.PLATFORM_TYPE_ANDROID:
-		android = serverId
-	case pb_enum.PLATFORM_TYPE_MAC:
-		mac = serverId
-	case pb_enum.PLATFORM_TYPE_WINDOWS:
-		windows = serverId
-	case pb_enum.PLATFORM_TYPE_WEB:
-		web = serverId
+// ParseDiscoveryKey extracts the service name and port from a discovery key.
+func ParseDiscoveryKey(key string) (name, port string) {
+	_, rest, ok := strings.Cut(key, "///")
+	if !ok {
+		return "", ""
 	}
-	return ios*10000 + android*1000 + mac*100 + windows*10 + web
+	name, address, ok := strings.Cut(rest, "/")
+	if !ok || name == "" {
+		return "", ""
+	}
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return "", ""
+	}
+	return name, port
 }

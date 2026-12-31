@@ -1,0 +1,203 @@
+syntax = "proto3";
+package pb_event;
+option go_package = "lark/pkg/proto/pb_event;pb_event";
+
+// ActorType 事件操作者类型。
+enum ActorType {
+  // 未指定，不允许发送。
+  ACTOR_TYPE_UNSPECIFIED = 0;
+  // 普通用户。
+  ACTOR_TYPE_USER = 1;
+  // 系统自动操作。
+  ACTOR_TYPE_SYSTEM = 2;
+  // 管理员。
+  ACTOR_TYPE_ADMIN = 3;
+  // 内部服务。
+  ACTOR_TYPE_SERVICE = 4;
+}
+
+// EventType 决定 Event.body 的解码类型。
+enum EventType {
+  // 未指定，不允许发送；接收端跳过未知类型。
+  EVENT_TYPE_UNSPECIFIED = 0;
+  // 好友申请，对应 FriendRequestEvent。
+  EVENT_TYPE_FRIEND_REQUEST = 100;
+  // 群成员被移除，对应 GroupMemberRemovedEvent。
+  EVENT_TYPE_GROUP_MEMBER_REMOVED = 207;
+  // 入群申请，对应 GroupRequestEvent。
+  EVENT_TYPE_GROUP_REQUEST = 208;
+  // 本人已读状态变化，对应 ReadEvent。
+  EVENT_TYPE_READ = 400;
+  // 私聊对方已读位置变化，对应 DirectReadEvent。
+  EVENT_TYPE_DIRECT_READ = 402;
+  // 批量转发完成，对应BatchForwardCompletedEvent。
+  EVENT_TYPE_BATCH_FORWARD_COMPLETED = 403;
+  // 本人模拟充值或提现已记账，对应WalletChangedEvent；仅触发权威查询。
+  EVENT_TYPE_WALLET_CHANGED = 600;
+  // 消息已读回执，对应 ReadReceiptEvent。
+  EVENT_TYPE_READ_RECEIPT = 504;
+  // 私聊输入状态，对应 TypingEvent。
+  EVENT_TYPE_TYPING = 702;
+}
+
+// WalletChangedEvent只通知本人，不能直接按到达顺序覆盖余额。
+message WalletChangedEvent {
+  // 本人UID。
+  uint64 uid = 1;
+  // 本次资金业务类型。
+  uint32 biz_type = 2;
+  // 充值payment_id或测试withdrawal_id。
+  uint64 biz_id = 3;
+  // 已记账钱包版本。
+  uint64 wallet_ver = 4;
+}
+
+// Event 客户端事件信封；投递前由服务端校验接收范围。
+message Event {
+  // 全局事件ID；重试不变，用于去重，不表示顺序。
+  uint64 event_id = 1;
+  // 事件发生时间，Unix毫秒。
+  uint64 created_ts = 2;
+  // 操作者类型。
+  ActorType actor_type = 3;
+  // 操作者UID；系统或服务操作为0。
+  uint64 operator_uid = 4;
+  // 正文类型，必须与body一致。
+  EventType event_type = 5;
+  // 对应事件消息的Protobuf编码，必填；不再包装其他信封。
+  bytes body = 6;
+}
+
+// FriendRequestEvent 新好友申请，仅发接收人；客户端刷新申请列表和角标。
+message FriendRequestEvent {
+  // 好友申请ID。
+  uint64 request_id = 1;
+  // 申请人UID。
+  uint64 sender_uid = 2;
+  // 接收人UID。
+  uint64 receiver_uid = 3;
+  // 申请人昵称快照。
+  string nickname = 4;
+  // 申请人小头像快照。
+  string avatar_small = 5;
+  // 申请说明。
+  string request_msg = 6;
+  // 申请状态；与friend_request.status一致，新申请为0（待处理）。
+  uint32 status = 7;
+  // 来源；0:未知 1:账户ID 2:手机号 3:群聊 4:名片。
+  uint32 source = 8;
+  // 申请时间，Unix毫秒。
+  uint64 created_ts = 9;
+  // 更新时间，Unix毫秒，不作为同步版本。
+  uint64 updated_ts = 10;
+}
+
+// GroupRequestEvent 入群申请，仅发有审批权限的群主、管理员快照。
+// 客户端刷新群通知和角标。
+message GroupRequestEvent {
+  // 入群申请ID。
+  uint64 request_id = 1;
+  // 群会话ID。
+  uint64 conv_id = 2;
+  // 申请人UID。
+  uint64 applicant_uid = 3;
+  // 申请人昵称快照。
+  string nickname = 4;
+  // 申请人小头像快照。
+  string avatar_small = 5;
+  // 申请说明。
+  string request_msg = 6;
+  // 申请状态；与group_request.status一致，新申请为0（待处理）。
+  uint32 status = 7;
+  // 申请时间，Unix毫秒。
+  uint64 created_ts = 8;
+  // 更新时间，Unix毫秒，不作为同步版本。
+  uint64 updated_ts = 9;
+}
+
+// GroupMemberRemovedEvent 通知被移除者将会话设为只读，按member_ver忽略旧事件。
+message GroupMemberRemovedEvent {
+  // 群会话ID。
+  uint64 conv_id = 1;
+  // 被移除成员UID。
+  uint64 member_uid = 2;
+  // 移除后的成员版本，对应conversation.member_ver。
+  uint64 member_ver = 3;
+  // 移除时间，Unix毫秒。
+  uint64 left_ts = 4;
+}
+
+// ReadEvent 本人多端已读状态；字段对应message_read_state。
+message ReadEvent {
+  // 所属用户UID；接收范围仅包含本人。
+  uint64 uid = 1;
+  // 会话ID。
+  uint64 conv_id = 2;
+  // 实际生效的已读水位，只能向前推进。
+  uint64 read_seq = 3;
+  // 个人消息状态版本，与个人会话版本独立。
+  uint64 state_ver = 4;
+  // 成员计数基线，定向未读可使其为负；不是未读数量。
+  int64 msg_count = 5;
+}
+
+// DirectReadEvent 私聊对方的已读位置，不暴露个人计数基线。
+message DirectReadEvent {
+  // 私聊会话ID。
+  uint64 conv_id = 1;
+  // 已读位置变化的用户UID。
+  uint64 uid = 2;
+  // 实际生效的已读水位，只能向前推进。
+  uint64 read_seq = 3;
+}
+
+// ReadReceiptMode 已读回执范围。
+enum ReadReceiptMode {
+  // 未指定，不允许发送。
+  READ_RECEIPT_MODE_UNSPECIFIED = 0;
+  // 私聊回执。
+  READ_RECEIPT_MODE_DIRECT = 1;
+  // 群聊或频道的汇总回执。
+  READ_RECEIPT_MODE_GROUP = 2;
+}
+
+// ReadReceiptEvent 消息已读回执快照，不改变本人已读水位。
+message ReadReceiptEvent {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 服务端消息ID。
+  uint64 srv_msg_id = 2;
+  // 会话内消息SEQ。
+  uint64 msg_seq = 3;
+  // 回执范围。
+  ReadReceiptMode receipt_mode = 4;
+  // 私聊阅读者UID；群汇总回执为0。
+  uint64 reader_uid = 5;
+  // 有权阅读该消息且已读的人数。
+  uint32 read_count = 6;
+  // 有权阅读该消息但未读的人数。
+  uint32 unread_count = 7;
+  // 本消息回执快照版本，递增；不与其他版本比较。
+  uint64 receipt_ver = 8;
+}
+
+// TypingEvent 私聊输入状态；不持久化，不计未读。
+message TypingEvent {
+  // 私聊会话ID。
+  uint64 conv_id = 1;
+  // 正在输入的用户UID。
+  uint64 uid = 2;
+  // true:正在输入；false:停止输入。
+  bool typing = 3;
+}
+
+// 最后一批写库处理结束后仅通知转发人；失败批次不阻断后续批次。
+// 不表示全部成功或送达，客户端通过会话同步读取实际结果。
+message BatchForwardCompletedEvent {
+  // 批量转发请求UUID，与受理接口request_uuid一致。
+  string request_uuid = 1;
+  // 去重后目标总数。
+  uint32 target_count = 2;
+  // 最后一批处理结束时间，Unix毫秒。
+  uint64 completed_ts = 3;
+}

@@ -1,0 +1,176 @@
+syntax = "proto3";
+package dto_msg;
+option go_package = "lark/pkg/proto/dto_msg;dto_msg";
+// 内部会话授权投影；不代表跨服务事务栅栏。
+message Access {
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 1;
+  // 会话类型；1:私聊（含收藏消息） 2:群聊 3:广播频道；须与真实会话一致。
+  uint32 conv_type = 2;
+  // 会话状态；0:正常 1:关闭，关闭时禁止发送。
+  uint32 conv_status = 3;
+  // 会话全局权限限制位图。
+  uint64 permissions = 4;
+  // 清空历史的截止SEQ（含），0表示未清空。
+  uint64 clear_seq = 5;
+  // 成员UID。
+  uint64 member_uid = 6;
+  // 成员角色；0:普通成员 1:管理员 2:群主/频道主。
+  uint32 role = 7;
+  // 管理员允许权限位图。
+  uint64 admin_rights = 8;
+  // 成员额外禁止权限位图。
+  uint64 banned_rights = 9;
+  // 成员限制到期时间，Unix毫秒；0:永久。
+  uint64 banned_until_ts = 10;
+  // 成员可见历史的最小SEQ（含）；0:从最早历史可见。
+  uint64 min_visible_seq = 11;
+  // 本人清空历史的截止SEQ（含）；0:未清空。
+  uint64 member_clear_seq = 12;
+  // 成员在当前会话中的昵称。
+  string alias = 13;
+  // 私聊双方较小UID；收藏消息时与private_uid_high相同，非私聊为0。
+  uint64 private_uid_low = 14;
+  // 私聊双方较大UID；收藏消息时与private_uid_low相同，非私聊为0。
+  uint64 private_uid_high = 15;
+  // 会话成员版本，成员增量与缓存更新的比较依据。
+  uint64 member_ver = 16;
+  // 私聊双方未互为有效好友时禁止发送；不影响历史读取、已读和个人删除，收藏消息不受限制。
+  bool private_send_blocked = 17;
+  // 本人最近加入的成员版本，仅重新建立关系时改变。
+  uint64 join_ver = 18;
+  // 仅供私聊发送时使用，接收方为发送方设置的好友备注。
+  string receiver_remark = 19;
+  // 本次请求已读取实时群配置时，是否允许本人使用@所有人。
+  bool can_mention_all = 20;
+  // 私聊接收方已将本人加入黑名单，仅禁止本方向的新发送、转发和编辑，不限制历史读取。
+  bool private_blocked_by = 21;
+  // 本人已将私聊接收方加入黑名单，禁止本方向的新发送、转发和编辑，不限制历史读取。
+  bool private_blocked = 22;
+}
+message Member {
+  // 成员UID。
+  uint64 member_uid = 1;
+  // 成员可见历史的最小SEQ（含）；0:从最早历史可见。
+  uint64 min_visible_seq = 2;
+  // 清空历史的截止SEQ（含），0表示未清空。
+  uint64 clear_seq = 3;
+}
+message MemberChange {
+  // 成员UID。
+  uint64 member_uid = 1;
+  // 会话成员版本，成员增量与缓存更新的比较依据。
+  uint64 member_ver = 2;
+  // 成员状态；0:有效 1:退出 2:移除 3:封禁加入；无效记录作为增量删除墓碑。
+  uint32 member_status = 3;
+}
+message Reader {
+  // 已读成员UID，对应message_read_state.uid。
+  uint64 uid = 1;
+  // 该成员已读消息水位SEQ。
+  uint64 read_seq = 2;
+}
+
+// 会话列表消息元数据，不读取正文。
+message ListMessage {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 消息SEQ。
+  uint64 msg_seq = 2;
+  // 发送者UID。
+  uint64 sender_uid = 3;
+  // 可见范围；0公开，1指定名单。
+  uint32 visibility_scope = 4;
+  // 计数模式；0不计数，1所有可见用户，2指定目标。
+  uint32 unread_mode = 5;
+  // 消息状态；0正常，1已撤回。
+  uint32 status = 6;
+  // 消息服务端时间，Unix毫秒。
+  uint64 srv_ts = 7;
+  // 正文类型；操作提示通过ref_seq关联原消息。
+  uint32 msg_type = 8;
+  // 提示关联的原消息SEQ；0表示无。
+  uint64 ref_seq = 9;
+  // 消息最近变更对应的事件SEQ。
+  uint64 change_seq = 10;
+}
+message ListAudience {
+  // 消息SEQ。
+  uint64 msg_seq = 1;
+  // 本人是否为指定计数目标。
+  uint32 is_unread_target = 2;
+  // 会话ID，供跨会话批量名单查询隔离相同SEQ。
+  uint64 conv_id = 3;
+}
+message CommitPosition {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 消息SEQ。
+  uint64 msg_seq = 2;
+  // 已提交事件水位，不使用发号器预留上界。
+  uint64 event_seq = 3;
+  // 有效公共计数消息总量。
+  int64 total_msg_count = 4;
+}
+message ReadPosition {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 本人已读水位。
+  uint64 read_seq = 2;
+  // 本人已读状态版本。
+  uint64 state_ver = 3;
+  // 成员计数基线，定向未读可使其为负。
+  int64 msg_count = 4;
+  // 存在个人删除时，排序需要验证消息指针。
+  bool has_deletes = 5;
+}
+message SummaryPointer {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 摘要所属受众；0公共，其他为指定用户。
+  uint64 audience_uid = 2;
+  // 消息SEQ。
+  uint64 msg_seq = 3;
+  // 摘要对应原消息位置，用于可见边界与撤回排序。
+  uint64 visible_from_seq = 4;
+  // 消息服务端时间，Unix毫秒。
+  uint64 srv_ts = 5;
+}
+message MemberBoundary {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 成员可见的最小消息SEQ。
+  uint64 min_visible_seq = 2;
+  // 成员清空截止SEQ，含该序号。
+  uint64 clear_seq = 3;
+  // 当前成员记录版本。
+  uint64 member_ver = 4;
+}
+
+// 本人消息状态版本，覆盖已读及个人删除，不包含消息正文。
+message MessageStateVersion {
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // gorm: column:state_ver
+  uint64 state_ver = 2;
+}
+
+// 消息库内跨会话的明确位置，用于有界批量读取元数据和个人可见性。
+message MessagePosition {
+  // 会话ID。
+  uint64 conv_id = 1;
+  // 消息SEQ。
+  uint64 msg_seq = 2;
+}
+
+// 根据会话及服务端消息ID读取的内部权威位置，不承载正文或授权结果。
+message ForwardPosition {
+  // gorm: column:conv_id
+  uint64 conv_id = 1;
+  // gorm: column:conv_type
+  uint32 conv_type = 2;
+  // gorm: column:msg_seq
+  uint64 msg_seq = 3;
+  // gorm: column:srv_msg_id
+  uint64 srv_msg_id = 4;
+}

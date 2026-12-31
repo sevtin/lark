@@ -1,0 +1,60 @@
+syntax = "proto3";
+package pb_oss;
+option go_package = "lark/pkg/proto/pb_oss;pb_oss";
+
+service OSSService {
+  rpc UploadFile(UploadReq) returns (UploadResp);
+  rpc UploadImage(UploadReq) returns (UploadResp);
+  rpc UploadAvatar(UploadReq) returns (UploadResp);
+  rpc Resolve(ResolveReq) returns (ResolveResp);
+}
+message UploadReq {
+  // 网关注入的可信UID。
+  int64 uid = 1;
+  // 原始展示文件名，不用作存储路径。
+  string file_name = 2;
+  // 临时本地方案使用有大小上限的一元上传。
+  bytes content = 3;
+}
+message UploadData {
+  // UUID文件名，可直接写入消息ResourceRef.resource_id。
+  string resource_id = 1;
+  // 无需登录的公开访问地址。
+  string url = 2;
+  // 原始文件展示名称。
+  string file_name = 3;
+  // 文件大小，字节。
+  int64 size_bytes = 4;
+  // 由文件内容识别的MIME类型。
+  string mime_type = 5;
+  // 图片宽度，像素；普通文件为0。
+  int32 width = 6;
+  // 图片高度，像素；普通文件为0。
+  int32 height = 7;
+}
+message UploadResp {
+  // 0成功，非0为业务错误码。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 上传成功后的资源信息。
+  UploadData data = 3;
+}
+message ResolveReq {
+  // 网关注入的可信UID。
+  int64 uid = 1;
+  // 上传返回的UUID文件名，不接受路径。
+  string resource_id = 2;
+}
+message ResolveData {
+  // 无需登录的公开访问地址。
+  string url = 1;
+}
+message ResolveResp {
+  // 0成功，非0为业务错误码。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 资源存在时的公开访问地址。
+  ResolveData data = 3;
+}

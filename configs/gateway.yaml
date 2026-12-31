@@ -1,0 +1,29 @@
+websocket:
+  ip: 127.0.0.1
+  port: 8082
+  max_connections: 500000
+  max_message_size: 65536
+  chan_client_send_message: 32
+  max_pending_bytes_per_client: 1048576
+  write_wait: 3000
+  pong_wait: 90000
+  ping_period: 30000
+
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_RELAY, CHAT_EVENT_RELAY]
+  # 所有实例必须使用不同group_id，相同组会分摊消息而造成漏投。
+  group_id: gateway-1
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+  offsets_initial: -2
+  assignor: range
+  auto_commit_interval: 1s
+  return_errors: true
+
+# AES-128-GCM shared key: exactly 16 UTF-8 bytes; replace for deployment.
+ws_token:
+  key: "dev-ws-aes-key16"

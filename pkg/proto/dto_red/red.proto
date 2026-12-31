@@ -1,0 +1,230 @@
+syntax = "proto3";
+package dto_red;
+option go_package = "lark/pkg/proto/dto_red;dto_red";
+
+// RedEnvelopeState 内部业务投影，禁止直接作为公开响应。
+message RedEnvelopeState {
+  // 红包ID，雪花ID
+  // internal: true
+  // gorm: column:envelope_id
+  uint64 envelope_id = 1;
+  // 发送人UID
+  // internal: true
+  // gorm: column:sender_uid
+  uint64 sender_uid = 2;
+  // 出资钱包ID，资产类型及币种以钱包为准
+  // internal: true
+  // gorm: column:sender_wallet_id
+  uint64 sender_wallet_id = 3;
+  // 36字符小写规范UUID，发送请求幂等键，同发送人唯一，重试不得换号
+  // internal: true
+  // gorm: column:request_id
+  string request_id = 4;
+  // 规范化业务参数SHA-256摘要，同请求键不得更换参数
+  // internal: true
+  // gorm: column:request_hash
+  string request_hash = 5;
+  // 所属会话ID，关联conversation.conv_id
+  // internal: true
+  // gorm: column:conv_id
+  uint64 conv_id = 6;
+  // 发送平台，沿用消息平台枚举；0:未知
+  // internal: true
+  // gorm: column:sender_platform
+  uint32 sender_platform = 7;
+  // 分配方式；1:等额 2:随机
+  // internal: true
+  // gorm: column:envelope_type
+  uint32 envelope_type = 8;
+  // 领取范围；1:私聊对方 2:群内有效成员 3:群内指定成员
+  // internal: true
+  // gorm: column:receiver_type
+  uint32 receiver_type = 9;
+  // 总金额，最小资产单位，必须为正
+  // internal: true
+  // gorm: column:total_amount
+  uint64 total_amount = 10;
+  // 总份数，必须为正
+  // internal: true
+  // gorm: column:total_count
+  uint32 total_count = 11;
+  // 已支付且尚未领取或退回的待分配资金；未支付和已结束为0
+  // internal: true
+  // gorm: column:remaining_amount
+  uint64 remaining_amount = 12;
+  // 已支付且尚未领取或退回的份数；未支付和已结束为0
+  // internal: true
+  // gorm: column:remaining_count
+  uint32 remaining_count = 13;
+  // 实际成功退回原出资钱包的金额；0:尚未退回，状态4时保存最终金额
+  // internal: true
+  // gorm: column:refunded_amount
+  uint64 refunded_amount = 14;
+  // 实际成功退回的未领取份数；0:尚未退回，状态4时保存最终份数
+  // internal: true
+  // gorm: column:refunded_count
+  uint32 refunded_count = 15;
+  // 祝福语
+  // internal: true
+  // gorm: column:wishing
+  string wishing = 16;
+  // 0:待支付 1:可领取 2:已领完 3:待退回 4:已退回 5:已关闭且未支付
+  // internal: true
+  // gorm: column:status
+  uint32 status = 17;
+  // 领取截止时间，毫秒，必须为正；到期即禁止领取，不依赖扫描器
+  // internal: true
+  // gorm: column:expires_ts
+  uint64 expires_ts = 18;
+  // 退回执行重试次数，仅待退回状态使用
+  // internal: true
+  // gorm: column:retry_count
+  uint32 retry_count = 19;
+  // 下次退回执行时间，毫秒；0:可立即执行，仅状态3使用
+  // internal: true
+  // gorm: column:next_retry_ts
+  uint64 next_retry_ts = 20;
+  // 出资钱包扣款成功时间，毫秒；0:未支付
+  // internal: true
+  // gorm: column:paid_ts
+  uint64 paid_ts = 21;
+  // 领完、退回或关闭的终态时间，毫秒；0:未结束
+  // internal: true
+  // gorm: column:finished_ts
+  uint64 finished_ts = 22;
+  // 创建时间，毫秒
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 23;
+  // 更新时间，毫秒
+  // internal: true
+  // gorm: column:updated_ts
+  uint64 updated_ts = 24;
+}
+
+// RedEnvelopeShareState 内部业务投影，禁止直接作为公开响应。
+message RedEnvelopeShareState {
+  // 红包ID
+  // internal: true
+  // gorm: column:envelope_id
+  uint64 envelope_id = 1;
+  // 红包内份号，从1开始连续编号，出资后不变
+  // internal: true
+  // gorm: column:share_no
+  uint32 share_no = 2;
+  // 预分配金额，最小资产单位，必须为正，出资后不变
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 3;
+}
+
+// RedEnvelopeReceiverState 内部业务投影，禁止直接作为公开响应。
+message RedEnvelopeReceiverState {
+  // 红包ID
+  // internal: true
+  // gorm: column:envelope_id
+  uint64 envelope_id = 1;
+  // 允许领取的UID，仅私聊对方及群内指定成员写入
+  // internal: true
+  // gorm: column:receiver_uid
+  uint64 receiver_uid = 2;
+  // 名单创建时间，毫秒，支付前确定且随后不可修改
+  // internal: true
+  // gorm: column:created_ts
+  uint64 created_ts = 3;
+}
+
+// RedEnvelopeClaimState 内部业务投影，禁止直接作为公开响应。
+message RedEnvelopeClaimState {
+  // 领取ID，雪花ID，同时作为接收钱包入账流水业务ID
+  // internal: true
+  // gorm: column:claim_id
+  uint64 claim_id = 1;
+  // 红包ID
+  // internal: true
+  // gorm: column:envelope_id
+  uint64 envelope_id = 2;
+  // 实际领取份号，关联红包预分配明细，必须为正
+  // internal: true
+  // gorm: column:share_no
+  uint32 share_no = 3;
+  // 领取人UID，同一红包仅成功领取一次
+  // internal: true
+  // gorm: column:receiver_uid
+  uint64 receiver_uid = 4;
+  // 入账钱包ID，必须与出资钱包同资产同币种
+  // internal: true
+  // gorm: column:receiver_wallet_id
+  uint64 receiver_wallet_id = 5;
+  // 实际领取金额，最小资产单位，必须为正
+  // internal: true
+  // gorm: column:amount
+  uint64 amount = 6;
+  // 成功领取时间，毫秒
+  // internal: true
+  // gorm: column:claimed_ts
+  uint64 claimed_ts = 7;
+}
+
+// EnvelopeView 业务数据。
+message EnvelopeView {
+  // 红包ID
+  uint64 envelope_id = 1;
+  // 发送人UID
+  uint64 sender_uid = 2;
+  // 会话ID
+  uint64 conv_id = 3;
+  // 分配方式
+  uint32 envelope_type = 4;
+  // 领取范围
+  uint32 receiver_type = 5;
+  // 总份数
+  uint32 total_count = 6;
+  // 祝福语
+  string wishing = 7;
+  // 主单状态
+  uint32 status = 8;
+  // 出资时间，毫秒
+  uint64 paid_ts = 9;
+  // 领取截止时间，毫秒
+  uint64 expires_ts = 10;
+  // 总金额，仅授权详情返回，分
+  // json: string
+  uint64 total_amount = 11;
+  // 剩余金额，分
+  // json: string
+  uint64 remaining_amount = 12;
+  // 剩余份数
+  uint32 remaining_count = 13;
+  // 实际退回金额，分
+  // json: string
+  uint64 refunded_amount = 14;
+  // 退回份数
+  uint32 refunded_count = 15;
+  // 结束时间，毫秒
+  uint64 finished_ts = 16;
+  // 主单创建时间，当前与出资时间一致。
+  uint64 created_ts = 17;
+
+}
+
+// ClaimView 业务数据。
+message ClaimView {
+  // 成功领取ID
+  uint64 claim_id = 1;
+  // 红包ID
+  uint64 envelope_id = 2;
+  // 领取用户UID
+  uint64 receiver_uid = 3;
+  // 实际入账金额，分
+  // json: string
+  uint64 amount = 4;
+  // 成功领取时间，毫秒
+  uint64 claimed_ts = 5;
+  // 详情查询时补充，群昵称优先于公开昵称；不持久化为领取资金事实。
+  // gorm: -
+  string receiver_name = 6;
+  // 当前公开小头像资源ID，仅详情查询补充。
+  // gorm: -
+  string receiver_avatar = 7;
+}

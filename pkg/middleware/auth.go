@@ -1,80 +1,53 @@
 package middleware
 
 import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v4"
+
 	"lark/pkg/common/xjwt"
-	"lark/pkg/common/xlog"
 	"lark/pkg/common/xredis"
 	"lark/pkg/constant"
-	"lark/pkg/utils"
 	"lark/pkg/xhttp"
-	"strings"
 )
 
-func JwtAuth() gin.HandlerFunc {
+// JwtAuth verifies bearer tokens and checks the Redis session for non-GET requests.
+func JwtAuth(client *xredis.Client, tokens *xjwt.TokenManager) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		var (
-			err          error
-			token        *jwt.Token
-			ok           bool
-			uid          interface{}
-			uidVal       int64
-			platform     interface{}
-			sessionId    interface{}
-			sessionIdVal string
-			sessionIdKey string
-		)
-		token, err = xjwt.ParseFromCookie(ctx)
+		parts := strings.Fields(ctx.GetHeader("Authorization"))
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || len(parts[1]) > 4096 {
+			xhttp.AbortWithError(ctx, xhttp.ERROR_CODE_HTTP_UNAUTHORIZED, "Bearer token required")
+			return
+		}
+		claims, err := tokens.Parse(parts[1])
 		if err != nil {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_JWT_TOKEN_ERR, xhttp.ERROR_HTTP_JWT_TOKEN_ERR)
+			xhttp.AbortWithError(ctx, xhttp.ERROR_CODE_HTTP_UNAUTHORIZED, "invalid credentials or expired session")
 			return
 		}
-		claims := token.Claims.(jwt.MapClaims)
-		if uid, ok = claims[constant.USER_UID]; ok == false {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_USER_ID_DOESNOT_EXIST, xhttp.ERROR_HTTP_USER_ID_DOESNOT_EXIST)
-			return
+		if ctx.Request.Method != http.MethodGet {
+			authCtx, cancel := context.WithTimeout(ctx.Request.Context(), 5*time.Second)
+			raw, err := client.WithContext(authCtx).HGet(xjwt.SessionStateKey(claims.UID), strconv.FormatInt(claims.SessionID, 10))
+			cancel()
+			if err != nil {
+				xhttp.AbortWithError(ctx, xhttp.ERROR_CODE_HTTP_SERVICE_FAILURE, "authentication service unavailable")
+				return
+			}
+			var state xjwt.SessionState
+			if raw == "" || sonic.UnmarshalString(raw, &state) != nil ||
+				state.Version != claims.Version || state.ExpiresTs <= time.Now().UnixMilli() ||
+				state.Platform == 0 || state.Platform > 5 {
+				xhttp.AbortWithError(ctx, xhttp.ERROR_CODE_HTTP_UNAUTHORIZED, "invalid credentials or expired session")
+				return
+			}
+			ctx.Set(constant.USER_PLATFORM, int32(state.Platform))
 		}
-		if platform, ok = claims[constant.USER_PLATFORM]; ok == false || utils.TryToInt(claims[constant.USER_PLATFORM]) == 0 {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_PLATFORM_DOESNOT_EXIST, xhttp.ERROR_HTTP_PLATFORM_DOESNOT_EXIST)
-			return
-		}
-		ctx.Set(constant.USER_UID, uid)
-		ctx.Set(constant.USER_PLATFORM, platform)
-		if strings.HasPrefix(ctx.FullPath(), constant.API_PUBLIC) && ctx.Request.Method == constant.HTTP_REQUEST_METHOD_GET {
-			ctx.Next()
-			return
-		}
-		if sessionId, ok = claims[constant.USER_JWT_SESSION_ID]; ok == false {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_SESSION_ID_DOESNOT_EXIST, xhttp.ERROR_HTTP_SESSION_ID_DOESNOT_EXIST)
-			return
-		}
-		uidVal, err = utils.ToInt64(uid)
-		if err != nil {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_USER_ID_DOESNOT_EXIST, xhttp.ERROR_HTTP_USER_ID_DOESNOT_EXIST)
-			return
-		}
-		sessionIdKey = constant.RK_SYNC_USER_ACCESS_TOKEN_SESSION_ID + utils.GetHashTagKey(uidVal) + ":" + utils.ToString(platform)
-		if sessionIdVal, err = xredis.Get(sessionIdKey); err != nil {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_READ_SESSION_ID_FAILED, xhttp.ERROR_HTTP_READ_SESSION_ID_FAILED)
-			xlog.Warn(xhttp.ERROR_CODE_HTTP_READ_SESSION_ID_FAILED, xhttp.ERROR_HTTP_READ_SESSION_ID_FAILED, err.Error())
-			return
-		}
-		if sessionIdVal == "" {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_TOKEN_EXPIRES, xhttp.ERROR_HTTP_TOKEN_EXPIRES)
-		}
-		if sessionIdVal != utils.ToString(sessionId) {
-			ctx.Abort()
-			xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_ACCOUNT_KICKED_OUT, xhttp.ERROR_HTTP_ACCOUNT_KICKED_OUT)
-			return
-		}
+		ctx.Set(constant.USER_UID, claims.UID)
+		ctx.Set(constant.USER_JWT_SESSION_ID, claims.SessionID)
 		ctx.Next()
 	}
 }

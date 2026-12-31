@@ -1,23 +1,19 @@
 package main
 
 import (
-	"lark/apps/user/dig"
+	"flag"
+	"log"
+
+	"lark/apps/user/di"
 	"lark/apps/user/internal/config"
-	"lark/pkg/commands"
-	"lark/pkg/common/xes"
-	"lark/pkg/common/xmysql"
-	"lark/pkg/common/xredis"
 )
 
-func init() {
-	conf := config.GetConfig()
-	xmysql.NewMysqlClient(conf.Mysql)
-	xredis.NewRedisClient(conf.Redis)
-	xes.NewElasticsearchClient(conf.Elasticsearch)
-}
-
 func main() {
-	dig.Invoke(func(srv commands.MainInstance) {
-		commands.Run(srv)
-	})
+	path := flag.String("cfg", "configs/user.yaml", "config file")
+	flag.Parse()
+	cfg, err := config.Load(*path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	di.NewApp(cfg).Run()
 }

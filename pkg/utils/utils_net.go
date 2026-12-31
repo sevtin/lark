@@ -2,16 +2,15 @@ package utils
 
 import (
 	"net"
-	"strings"
 )
 
-func GetServerIP() string {
+func LocalIPv4() string {
 	inters, err := net.Interfaces()
 	if err != nil {
 		return ""
 	}
 	for _, inter := range inters {
-		if inter.Flags&net.FlagUp != 0 && !strings.HasPrefix(inter.Name, "lo") {
+		if inter.Flags&net.FlagUp != 0 && inter.Flags&net.FlagLoopback == 0 {
 			addrs, err := inter.Addrs()
 			if err != nil {
 				continue

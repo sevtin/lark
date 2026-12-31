@@ -2,25 +2,19 @@ package xgin
 
 import (
 	"github.com/gin-gonic/gin"
+
 	"lark/pkg/constant"
-	"lark/pkg/utils"
 	"lark/pkg/xhttp"
 )
 
-func GetPlatform(ctx *gin.Context) (platform int32) {
-	var (
-		value  any
-		exists bool
-	)
-	value, exists = ctx.Get(constant.USER_PLATFORM)
-	if exists == false {
-		xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_PLATFORM_DOESNOT_EXIST, xhttp.ERROR_HTTP_PLATFORM_DOESNOT_EXIST)
-		return
+// GetPlatform writes an error response and aborts the handler chain for an invalid platform.
+// The caller must return from its current handler when zero is returned.
+func GetPlatform(ctx *gin.Context) int32 {
+	value, _ := ctx.Get(constant.USER_PLATFORM)
+	platform, err := parseInteger(value, 32)
+	if err != nil || platform <= 0 {
+		xhttp.AbortWithError(ctx, xhttp.ERROR_CODE_HTTP_PLATFORM_DOESNOT_EXIST, xhttp.ERROR_HTTP_PLATFORM_DOESNOT_EXIST)
+		return 0
 	}
-	platform, _ = utils.ToInt32(value)
-	if platform == 0 {
-		xhttp.Error(ctx, xhttp.ERROR_CODE_HTTP_PLATFORM_DOESNOT_EXIST, xhttp.ERROR_HTTP_PLATFORM_DOESNOT_EXIST)
-		return
-	}
-	return
+	return int32(platform)
 }

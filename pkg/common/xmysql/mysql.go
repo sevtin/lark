@@ -1,157 +1,184 @@
 package xmysql
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"lark/pkg/common/xlog"
+	"gorm.io/plugin/dbresolver"
+
 	"lark/pkg/conf"
-	"log"
-	"os"
-	"time"
 )
 
-var (
-	ERR_DB_INSTANCE_IS_EMPTY = errors.New("database instance is empty")
-)
-
-const (
-	TransactionTimeout5s  = 5 * time.Second
-	TransactionTimeout10s = 10 * time.Second
-	TransactionTimeout30s = 30 * time.Second
-	TransactionTimeout60s = 60 * time.Second
-)
-
-var (
-	cli *MysqlClient
-)
-
-type MysqlClient struct {
-	db        *gorm.DB
-	cfg       *conf.Mysql
-	connected bool
-}
-
-func NewMysqlClient(cfg *conf.Mysql) *MysqlClient {
-	var (
-		err error
-	)
-	cli = &MysqlClient{cfg: cfg}
-	cli.db, err = ConnectDB(cfg)
-	cli.connected = err == nil
-	return cli
-}
-
-func GetDB() *gorm.DB {
-	if cli.db == nil {
-		var (
-			err error
-		)
-		cli.db, err = ConnectDB(cli.cfg)
-		cli.connected = err == nil
+// NewClient routes ordinary reads to replicas when configured. Writes and
+// transactions use the primary; UsePrimary forces a current read when needed.
+func NewClient(cfg *conf.Mysql) (*gorm.DB, error) {
+	if cfg == nil || cfg.Address == "" || cfg.Db == "" {
+		return nil, errors.New("mysql address and database are required")
 	}
-	return cli.db
-}
-
-func GetTX() *gorm.DB {
-	return GetDB().Begin()
-}
-
-// 事务处理
-func Transaction(handle func(tx *gorm.DB) (err error)) (err error) {
-	var (
-		db   *gorm.DB
-		terr error
-	)
-	db = GetDB()
-	if db == nil {
-		err = ERR_DB_INSTANCE_IS_EMPTY
-		return
+	if cfg.MaxOpenConns < 0 || cfg.MaxIdleConns < 0 || cfg.MaxLifetime < 0 || cfg.MaxIdleTime < 0 {
+		return nil, errors.New("mysql pool settings must not be negative")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), TransactionTimeout5s)
-	tx := db.WithContext(ctx).Begin(&sql.TxOptions{Isolation: sql.LevelRepeatableRead})
-	err = handle(tx)
-	if err != nil {
-		terr = tx.Rollback().Error
-		if terr != nil {
-			xlog.Error(terr.Error())
+	if cfg.LogLevel != 0 && (cfg.LogLevel < int(logger.Silent) || cfg.LogLevel > int(logger.Info)) {
+		return nil, errors.New("mysql log level must be 0 (default) or 1 through 4")
+	}
+	const maxDurationMillis = int64(1<<63-1) / int64(time.Millisecond)
+	if int64(cfg.MaxLifetime) > maxDurationMillis || int64(cfg.MaxIdleTime) > maxDurationMillis {
+		return nil, errors.New("mysql pool lifetime and idle time exceed maximum duration")
+	}
+	for index, replica := range cfg.Replicas {
+		if replica.Address == "" || replica.Db == "" {
+			return nil, fmt.Errorf("mysql replica %d address and database are required", index)
 		}
-		return
 	}
-	err = tx.Commit().Error
-	return
+	pool, err := sql.Open("mysql", mysqlDSN(cfg))
+	if err != nil {
+		return nil, fmt.Errorf("open mysql pool: %w", err)
+	}
+	db, err := initializeDB(pool, cfg)
+	if err != nil || len(cfg.Replicas) == 0 {
+		return db, err
+	}
+
+	replicaPools := make([]*sql.DB, 0, len(cfg.Replicas))
+	defer func() {
+		if err != nil {
+			for _, replicaPool := range replicaPools {
+				_ = replicaPool.Close()
+			}
+			_ = pool.Close()
+		}
+	}()
+	for index, replica := range cfg.Replicas {
+		var replicaPool *sql.DB
+		replicaPool, err = sql.Open("mysql", mysqlReplicaDSN(cfg, replica))
+		if err != nil {
+			return nil, fmt.Errorf("open mysql replica %d pool: %w", index, err)
+		}
+		configurePool(replicaPool, cfg)
+		replicaPools = append(replicaPools, replicaPool)
+	}
+	err = registerReplicas(db, replicaPools)
+	if err != nil {
+		return nil, fmt.Errorf("initialize mysql replicas: %w", err)
+	}
+	return db, nil
 }
 
-func ConnectDB(cfg *conf.Mysql) (db *gorm.DB, err error) {
-	var (
-		dsn   string
-		opts  *gorm.Config
-		sqlDB *sql.DB
-	)
-	dsn = fmt.Sprintf("%s:%s@(%s)/%s?charset=utf8mb4&parseTime=true&loc=Local",
-		cfg.Username,
-		cfg.Password,
-		cfg.Address,
-		cfg.Db)
-	if cfg.LogLevel == 0 {
-		cfg.LogLevel = 4
+func registerReplicas(db *gorm.DB, pools []*sql.DB) error {
+	replicas := make([]gorm.Dialector, 0, len(pools))
+	for _, pool := range pools {
+		replicas = append(replicas, mysql.New(mysql.Config{Conn: pool}))
 	}
-	// 定义日志配置
-	gormLogger := logger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
-		logger.Config{
-			SlowThreshold:             time.Second,                   // 慢查询阈值
-			LogLevel:                  logger.LogLevel(cfg.LogLevel), // 日志级别
-			IgnoreRecordNotFoundError: true,                          // 忽略记录未找到错误
-			Colorful:                  false,                         // 禁用彩色打印
-		},
-	)
-	opts = &gorm.Config{
-		SkipDefaultTransaction: false, // 禁用默认事务(true: Error 1295: This command is not supported in the prepared statement protocol yet)
-		PrepareStmt:            false, // 创建并缓存预编译语句(true: Error 1295)
-		Logger:                 gormLogger,
-	}
-
-	db, err = gorm.Open(mysql.Open(dsn), opts)
-	if err != nil {
-		xlog.Error(err.Error())
-		return
-	}
-
-	sqlDB, err = db.DB()
-	if err != nil {
-		xlog.Error(err.Error())
-		return
-	}
-	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
-	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
-	sqlDB.SetConnMaxLifetime(time.Duration(cfg.MaxLifetime) * time.Millisecond)
-	return
+	return db.Use(dbresolver.Register(dbresolver.Config{Replicas: replicas}))
 }
 
-func GetDbName(db *gorm.DB) string {
-	var dbName string
-	config, err := db.DB()
-	if err != nil {
-		fmt.Println("Failed to get database configuration:", err)
-		return ""
+// initializeDB takes ownership of pool, including cleanup if initialization fails.
+func initializeDB(pool *sql.DB, cfg *conf.Mysql) (*gorm.DB, error) {
+	configurePool(pool, cfg)
+	opts := &gorm.Config{}
+	if cfg.LogLevel != 0 {
+		opts.Logger = logger.Default.LogMode(logger.LogLevel(cfg.LogLevel))
 	}
-	err = config.QueryRow("SELECT DATABASE()").Scan(&dbName)
+	db, err := gorm.Open(mysql.New(mysql.Config{Conn: pool}), opts)
 	if err != nil {
-		fmt.Println("Failed to get database name:", err)
-		return ""
+		_ = pool.Close()
+		return nil, fmt.Errorf("open mysql: %w", err)
 	}
-	return dbName
+	return db, nil
 }
 
-func Connected() bool {
-	if cli == nil {
-		return false
-	}
-	return cli.connected
+func configurePool(pool *sql.DB, cfg *conf.Mysql) {
+	pool.SetMaxOpenConns(cfg.MaxOpenConns)
+	pool.SetMaxIdleConns(cfg.MaxIdleConns)
+	pool.SetConnMaxLifetime(time.Duration(cfg.MaxLifetime) * time.Millisecond)
+	pool.SetConnMaxIdleTime(time.Duration(cfg.MaxIdleTime) * time.Millisecond)
 }
 
+// UsePrimary selects the primary for a query that requires current state.
+// Ordinary reads use replicas when configured; transactions already use the primary.
+func UsePrimary(db *gorm.DB) *gorm.DB {
+	if _, ok := db.Config.Plugins["gorm:db_resolver"]; !ok {
+		return db
+	}
+	return db.Session(&gorm.Session{}).Clauses(dbresolver.Write)
+}
+
+// Close releases every pool owned by NewClient, including replica pools.
+func Close(db *gorm.DB) error {
+	plugin, ok := db.Config.Plugins["gorm:db_resolver"]
+	if !ok {
+		pool, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return pool.Close()
+	}
+	resolver, ok := plugin.(*dbresolver.DBResolver)
+	if !ok {
+		return errors.New("unexpected mysql resolver plugin type")
+	}
+	seen := make(map[*sql.DB]bool)
+	var closeErrors []error
+	err := resolver.Call(func(connPool gorm.ConnPool) error {
+		pool, ok := connPool.(*sql.DB)
+		if !ok {
+			closeErrors = append(closeErrors, fmt.Errorf("mysql resolver has unexpected pool type %T", connPool))
+			return nil
+		}
+		if !seen[pool] {
+			seen[pool] = true
+			closeErrors = append(closeErrors, pool.Close())
+		}
+		return nil
+	})
+	return errors.Join(append(closeErrors, err)...)
+}
+
+// mysqlDSN sets a dial timeout; it does not bound the full initialization process.
+// Query deadlines belong to the caller's context, following the driver's default
+// of no implicit socket read or write timeout.
+func mysqlDSN(cfg *conf.Mysql) string {
+	charset := cfg.Charset
+	if charset == "" {
+		charset = "utf8mb4"
+	}
+	dsn := mysqldriver.NewConfig()
+	dsn.User, dsn.Passwd, dsn.Net, dsn.Addr, dsn.DBName = cfg.Username, cfg.Password, "tcp", cfg.Address, cfg.Db
+	dsn.ParseTime, dsn.Loc = true, time.Local
+	// Driver interpolation avoids a prepare/execute/close round trip for each query.
+	dsn.InterpolateParams = interpolationSafeCharset(charset)
+	dsn.Params = map[string]string{"charset": charset}
+	dsn.Timeout = 5 * time.Second
+	return dsn.FormatDSN()
+}
+
+func mysqlReplicaDSN(primary *conf.Mysql, replica conf.MysqlReplica) string {
+	charset := replica.Charset
+	if charset == "" {
+		charset = primary.Charset
+	}
+	return mysqlDSN(&conf.Mysql{
+		Address: replica.Address, Username: replica.Username,
+		Password: replica.Password, Db: replica.Db, Charset: charset,
+	})
+}
+
+// Keep prepared parameters for other encodings: SET NAMES does not make the
+// driver's byte escaping safe for every multibyte character set.
+func interpolationSafeCharset(charset string) bool {
+	for _, name := range strings.Split(charset, ",") {
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "utf8", "utf8mb3", "utf8mb4", "ascii", "latin1":
+		default:
+			return false
+		}
+	}
+	return true
+}

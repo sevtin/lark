@@ -1,0 +1,24 @@
+# Six colocated nodes for local integration tests, not a production HA layout.
+services:
+  redis-cluster:
+    image: valkey/valkey:9.1.2
+    ports:
+      - "127.0.0.1:16380:16380"
+      - "127.0.0.1:16381:16381"
+      - "127.0.0.1:16382:16382"
+      - "127.0.0.1:16383:16383"
+      - "127.0.0.1:16384:16384"
+      - "127.0.0.1:16385:16385"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for port in 16380 16381 16382 16383 16384; do
+          valkey-server --port "$$port" --cluster-enabled yes \
+            --cluster-config-file "/tmp/node-$$port.conf" \
+            --cluster-announce-ip 127.0.0.1 --protected-mode no \
+            --save '' --appendonly no --daemonize yes
+        done
+        exec valkey-server --port 16385 --cluster-enabled yes \
+          --cluster-config-file /tmp/node-16385.conf \
+          --cluster-announce-ip 127.0.0.1 --protected-mode no \
+          --save '' --appendonly no

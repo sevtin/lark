@@ -2,13 +2,9 @@ package commands
 
 import (
 	"errors"
-	_ "lark/pkg/common/xstat"
-	"math/rand"
 	"os"
 	"os/signal"
-	"runtime"
 	"syscall"
-	"time"
 )
 
 var (
@@ -25,33 +21,30 @@ type MainInstance interface {
 func Run(inst MainInstance) {
 	if inst == nil {
 		panic(errors.New("inst is nil, exit"))
-		return
 	}
 
-	//rand.Seed(time.Now().UTC().UnixNano())
-	rand.New(rand.NewSource(time.Now().UTC().UnixNano()))
-	runtime.GOMAXPROCS(runtime.NumCPU())
+	// Buffer termination signals during initialization as well as normal operation.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	GSignal = signals
 
 	err := inst.Initialize()
 	if err != nil {
 		panic(err)
-		return
 	}
 	GMainInst = inst
+	defer inst.Destroy()
 
 	go inst.RunLoop()
 
-	GSignal = make(chan os.Signal, 1)
-	signal.Notify(GSignal, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGINT)
 	for {
-		s := <-GSignal
-		switch s {
-		case syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGINT:
-			inst.Destroy()
-			time.Sleep(time.Second)
+		s, ok := <-signals
+		if !ok {
 			return
-		case syscall.SIGHUP:
-		default:
+		}
+		switch s {
+		case syscall.SIGINT, syscall.SIGTERM:
 			return
 		}
 	}

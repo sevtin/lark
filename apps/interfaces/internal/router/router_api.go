@@ -2,46 +2,37 @@ package router
 
 import (
 	"github.com/gin-gonic/gin"
+	"go.uber.org/fx"
+
+	"lark/pkg/common/xgin"
+	"lark/pkg/common/xjwt"
+	"lark/pkg/common/xredis"
 	"lark/pkg/middleware"
 )
 
-func Register(engine *gin.Engine) {
-	//engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
-	publicGroup := engine.Group("open")
-	registerOpenRoutes(publicGroup)
-
-	privateGroup := engine.Group("api")
-	registerPrivateRouter(privateGroup)
+// Groups is constructed once per application, before business routes register.
+type Groups struct {
+	Open    *gin.RouterGroup
+	Private *gin.RouterGroup
 }
 
-// 无需验证
-func registerOpenRoutes(group *gin.RouterGroup) {
-	registerOpenAuthRouter(group)
-}
+// Module assembles route registration without adding business dependencies to server.
+var Module = fx.Module("http-routes",
+	fx.Provide(newGroups),
+	userRoutes,
+	msgRoutes,
+	ossRoutes,
+	historyRoutes,
+	conversationRoutes,
+	friendRoutes,
+	groupRoutes,
+	walletRoutes,
+	redRoutes,
+)
 
-// 需要验证
-func registerPrivateRouter(group *gin.RouterGroup) {
-	group.Use(middleware.JwtAuth())
-	registerPublicRouter(group)
-	registerPrivateAuthRouter(group)
-	registerUserRouter(group)
-	registerChatMessageRouter(group)
-	registerChatMemberRouter(group)
-	registerChatInviteRouter(group)
-	registerChatRouter(group)
-	registerConvoRouter(group)
-	registerLbsRouter(group)
-	registerRedEnvRouter(group)
-	registerRedEnvReceiveRouter(group)
-	registerOrderRouter(group)
-}
-
-// 开放式api无需验证会话id
-func registerPublicRouter(group *gin.RouterGroup) {
-	router := group.Group("public")
-	registerPublicTestRouter(router)
-}
-
-func registerPublicTestRouter(group *gin.RouterGroup) {
-
+func newGroups(server *xgin.GinServer, redisClient *xredis.Client, tokens *xjwt.TokenManager) *Groups {
+	return &Groups{
+		Open:    server.Engine.Group("open"),
+		Private: server.Engine.Group("api", middleware.JwtAuth(redisClient, tokens)),
+	}
 }

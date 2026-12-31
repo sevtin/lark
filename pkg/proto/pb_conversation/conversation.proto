@@ -1,0 +1,265 @@
+syntax = "proto3";
+package pb_conversation;
+option go_package = "lark/pkg/proto/pb_conversation;pb_conversation";
+import "pkg/proto/pb_msg/msg_body.proto";
+import "pkg/proto/dto_group/group.proto";
+service ConversationService {
+  rpc List(ListReq) returns (ListResp);
+  rpc Details(DetailsReq) returns (DetailsResp);
+  rpc Sync(SyncReq) returns (SyncResp);
+  rpc Pin(PinReq) returns (PinResp);
+  rpc Unpin(UnpinReq) returns (UnpinResp);
+  rpc Mute(MuteReq) returns (MuteResp);
+  rpc Unmute(UnmuteReq) returns (UnmuteResp);
+  rpc MarkUnread(MarkUnreadReq) returns (MarkUnreadResp);
+  rpc UnreadCount(UnreadCountReq) returns (UnreadCountResp);
+  rpc Clear(ClearReq) returns (ClearResp);
+}
+
+message ListReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 活动时间游标：(最新可见消息时间,会话ID)，服务端返回的next_cursor原样回传。
+  string cursor = 2;
+  // 默认按最新可见消息时间和会话ID升序；recent_first 按降序。置顶排序由客户端完成。每页默认20，最大500。
+  // binding: omitempty,lte=500
+  uint32 limit = 3;
+  // 首屏按最新活动优先返回；置顶仍由客户端排序。cursor 用于向更早的活动翻页。
+  bool recent_first = 4;
+}
+message ListResp {
+  int32 code = 1;
+  string msg = 2;
+  ListData data = 3;
+}
+
+message DetailsReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 批量获取的会话ID；仅返回本人有权访问的数据。
+  // binding: required,min=1,max=500,dive,gt=0
+  repeated uint64 conv_ids = 2;
+}
+message DetailsResp {
+  int32 code = 1;
+  string msg = 2;
+  DetailsData data = 3;
+}
+
+message DetailsData {
+  repeated ConversationItem items = 1;
+  // 已移除或不再可见的会话ID，十进制字符串。
+  repeated string removed_ids = 2;
+}
+
+// 本地列表同步入口，与普通排序分页分开。
+message SyncReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 本轮发现变化的分页游标；与list分页游标分开。
+  // binding: omitempty,len=48,hexadecimal
+  string cursor = 2;
+  // 每页默认50，最大500。
+  // binding: omitempty,lte=500
+  uint32 limit = 3;
+  // 上一轮完整同步凭证，缺失或失效时返回全量。
+  // binding: omitempty,len=48,hexadecimal
+  string sync_token = 4;
+}
+message SyncResp {
+  int32 code = 1;
+  string msg = 2;
+  SyncData data = 3;
+}
+message SyncData {
+  // 本页去重后的变化会话ID；跨页允许重复，客户端按ID覆盖。
+  repeated string changed_ids = 1;
+  repeated string removed_ids = 2;
+  // 本轮候选凭证，全部list分页成功后才可作为下一轮基线。
+  string sync_token = 3;
+  bool full = 4;
+  // 下一页sync游标；先成功加载本页详情并持久化，再推进。
+  string next_cursor = 5;
+  bool has_more = 6;
+  // 两库核对后的业务数据代次，客户端启动时核验。
+  string server_epoch = 7;
+}
+
+message PinReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message PinResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+
+message UnpinReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message UnpinResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+
+message MuteReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message MuteResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+
+message UnmuteReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message UnmuteResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+
+message MarkUnreadReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message MarkUnreadResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+
+message UnreadCountReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+}
+message UnreadCountResp {
+  int32 code = 1;
+  string msg = 2;
+  UnreadCountData data = 3;
+}
+
+message ClearReq {
+  // 可信UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 会话ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 会话类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 3;
+}
+message ClearResp {
+  int32 code = 1;
+  string msg = 2;
+  StateData data = 3;
+}
+message StateData {
+  // 当前个人会话版本。
+  uint64 state_ver = 1;
+}
+
+// 会话列表公开个人设置，删除时间仅用于服务端可见性判断。
+message ListSettings {
+  // 所属用户UID
+  uint64 uid = 1;
+  // 会话ID
+  uint64 conv_id = 2;
+  // 会话类型投影，与conversation一致；0:待回填 1:私聊 2:群聊 3:频道
+  uint32 conv_type = 3;
+  // 本行最近群列表变更对应user_list_state(uid,2).ver；独立于state_ver；0:存量基线或已清理墓碑
+  // json: string
+  uint64 group_ver = 4;
+  // 群列表移除时间，毫秒；0:在列表中；退群/移除/封禁/群关闭或解散置正数，与个人隐藏无关
+  uint64 removed_ts = 5;
+  // 私聊为friend.remark的冗余投影，好友备注变更同事务同步；群/频道为本人独立备注；空表示未设置
+  string remark = 6;
+  // 成员状态，与conversation_member同步；0:有效 1:主动退出 2:被移除 3:封禁加入
+  uint32 member_status = 7;
+  // 成员角色，与conversation_member同步；0:普通成员 1:管理员 2:群主/频道主
+  uint32 role = 8;
+  // 可见历史最小SEQ，与conversation_member同步
+  uint64 min_visible_seq = 9;
+  // 本人清空历史截止SEQ，与conversation_member同步
+  uint64 clear_seq = 10;
+  // 个人会话行版本，每次有效操作递增；设置按期望版本CAS；已读另存消息库
+  // json: string
+  uint64 state_ver = 11;
+  // 手动标为未读；独立于已读游标和未读数
+  uint32 unread_mark = 12;
+  // 免打扰截止时间，毫秒；0:关闭 18446744073709551615:永久
+  uint64 mute_until_ts = 13;
+  // 0:主列表 1:归档；自定义筛选文件夹另建多对多关系
+  uint32 folder_id = 14;
+  // 当前文件夹内置顶顺序；0:未置顶；正数越小越靠前
+  uint32 pinned_order = 15;
+  // 移除个人会话时的共享SEQ水位；之后有可见新消息则读取时重新显示
+  uint64 hidden_seq = 16;
+}
+
+message ConversationItem {
+  // 列表会话资料，不含创建者、简介及创建/更新时间；私聊备注见settings.remark。
+  dto_group.ConversationListInfo conversation = 1;
+  // 列表个人设置，不含创建/更新时间及凭证。
+  ListSettings settings = 2;
+  // 本人当前可见的最新消息预览，无消息时为空。
+  pb_msg.MessagePreview last = 3;
+  // 实际未读消息条数，排除自己发送和不计数消息。
+  uint64 unread_count = 4;
+}
+message ListData {
+  repeated ConversationItem items = 1;
+  string next_cursor = 2;
+  bool has_more = 3;
+  // recent_first 查询时的最高活动位置，供后续正向发现新活动。
+  string latest_cursor = 4;
+}
+message UnreadCountData {
+  uint64 unread_count = 1;
+}

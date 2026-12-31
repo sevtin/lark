@@ -1,26 +1,20 @@
 package server
 
 import (
-	"lark/apps/user/internal/server/user"
-	"lark/pkg/commands"
+	"go.uber.org/fx"
+	"google.golang.org/grpc"
+	"lark/apps/user/internal/config"
+	"lark/apps/user/internal/service"
+	registry_etcd "lark/pkg/common/xrpc/registry/etcd"
+	"lark/pkg/common/xserver"
+	pb "lark/pkg/proto/pb_user"
 )
 
-type server struct {
-	userServer user.UserServer
+func NewServer(cfg *config.Config, business service.UserService) *grpc.Server {
+	server := xserver.NewGRPC(cfg.ServiceSecret)
+	pb.RegisterUserServiceServer(server, business)
+	return server
 }
-
-func NewServer(userServer user.UserServer) commands.MainInstance {
-	return &server{userServer: userServer}
-}
-
-func (s *server) Initialize() (err error) {
-	return
-}
-
-func (s *server) RunLoop() {
-	s.userServer.Run()
-}
-
-func (s *server) Destroy() {
-
+func RegisterLifecycle(lifecycle fx.Lifecycle, cfg *config.Config, server *grpc.Server, discovery *registry_etcd.Registry, shutdown fx.Shutdowner) {
+	xserver.RegisterGRPCLifecycle(lifecycle, xserver.GRPCConfig{Name: cfg.Name, InstanceID: cfg.InstanceID, IP: cfg.IP, Port: cfg.Port}, server, discovery, shutdown)
 }

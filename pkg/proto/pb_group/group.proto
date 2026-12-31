@@ -1,0 +1,831 @@
+syntax = "proto3";
+package pb_group;
+option go_package = "lark/pkg/proto/pb_group;pb_group";
+import "pkg/proto/dto_msg/msg.proto";
+import "pkg/proto/dto_group/group.proto";
+
+service GroupService {
+  rpc Create(CreateReq) returns (CreateResp);
+  rpc MemberTaskStatus(MemberTaskStatusReq) returns (MemberTaskStatusResp);
+  rpc Update(UpdateReq) returns (UpdateResp);
+  rpc Detail(DetailReq) returns (DetailResp);
+  rpc Card(CardReq) returns (CardResp);
+  rpc List(ListReq) returns (ListResp);
+  rpc Search(SearchReq) returns (SearchResp);
+  rpc SendRequest(SendRequestReq) returns (SendRequestResp);
+  rpc RequestList(RequestListReq) returns (RequestListResp);
+  rpc AcceptRequest(AcceptRequestReq) returns (AcceptRequestResp);
+  rpc RejectRequest(RejectRequestReq) returns (RejectRequestResp);
+  rpc AddMember(AddMemberReq) returns (AddMemberResp);
+  rpc RemoveMember(RemoveMemberReq) returns (RemoveMemberResp);
+  rpc MemberList(MemberListReq) returns (MemberListResp);
+  rpc MemberSearch(MemberSearchReq) returns (MemberSearchResp);
+  rpc MemberDetail(MemberDetailReq) returns (MemberDetailResp);
+  rpc SelfDetail(SelfDetailReq) returns (SelfDetailResp);
+  rpc UpdateNickname(UpdateNicknameReq) returns (UpdateNicknameResp);
+  rpc AddAdmin(AddAdminReq) returns (AddAdminResp);
+  rpc RemoveAdmin(RemoveAdminReq) returns (RemoveAdminResp);
+  rpc TransferOwnership(TransferOwnershipReq) returns (TransferOwnershipResp);
+  rpc MuteMember(MuteMemberReq) returns (MuteMemberResp);
+  rpc UnmuteMember(UnmuteMemberReq) returns (UnmuteMemberResp);
+  rpc MuteAll(MuteAllReq) returns (MuteAllResp);
+  rpc UnmuteAll(UnmuteAllReq) returns (UnmuteAllResp);
+  rpc Notice(NoticeReq) returns (NoticeResp);
+  rpc UpdateNotice(UpdateNoticeReq) returns (UpdateNoticeResp);
+  rpc Config(ConfigReq) returns (ConfigResp);
+  rpc UpdateConfig(UpdateConfigReq) returns (UpdateConfigResp);
+  rpc Leave(LeaveReq) returns (LeaveResp);
+  rpc Dissolve(DissolveReq) returns (DissolveResp);
+
+  // 内部批量发送授权，不供HTTP直接调用。
+  rpc BatchAccess(BatchAccessReq) returns (BatchAccessResp);
+  rpc Access(AccessReq) returns (AccessResp);
+  rpc ValidateMembers(ValidateMembersReq) returns (ValidateMembersResp);
+  rpc ListMembers(ListMembersReq) returns (ListMembersResp);
+  // 内部有界展示查询；调用方先核验业务可见性，不提供HTTP入口或成员资格证明。
+  rpc MemberDisplays(MemberDisplaysReq) returns (MemberDisplaysResp);
+}
+
+// 内部成员增量；固定每页10000，游标为(member_ver,member_uid)，包含退出墓碑。
+message ListMembersReq {
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 1;
+  // 分页游标的成员版本；首次全量查询为0。
+  uint64 after_ver = 2;
+  // 同版本内已读取的最后成员UID；与after_ver组成游标。
+  uint64 after_uid = 3;
+  // 期望的完整分页版本；后续页须保持一致，变化时返回Aborted。
+  optional uint64 expected_ver = 4;
+}
+message ListMembersResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 成员变更分页。
+  ListMembersData data = 3;
+}
+
+message AccessReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  int64 uid = 1;
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 2;
+  // 会话类型；1:私聊（含收藏消息） 2:群聊 3:广播频道；须与真实会话一致。
+  uint32 conv_type = 3;
+  // 发送@所有人时才读取实时群配置。
+  bool include_mention_all = 4;
+}
+message AccessResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  dto_msg.Access data = 3;
+}
+message ValidateMembersReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  int64 uid = 1;
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 2;
+  // 需要校验的显式成员UID列表，最多500个，不展开全体成员。
+  repeated uint64 member_uids = 3;
+  // 会话类型；1:私聊（含收藏消息） 2:群聊 3:广播频道；须与真实会话一致。
+  uint32 conv_type = 4;
+}
+message ValidateMembersResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 本次查询的成员投影。
+  repeated dto_msg.Member data = 3;
+}
+
+message CreateReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 群名。
+  // binding: required,max=128
+  string conv_name = 2;
+  // 群头像。
+  // binding: max=160
+  string avatar = 3;
+  // 群简介。
+  // binding: max=255
+  string about = 4;
+  // 初始成员，不包含自己。
+  // 创建和追加邀请每次最多10000人，均通过MQ分批处理。
+  // binding: max=10000,unique,dive,gt=0
+  repeated uint64 member_uids = 5;
+}
+message CreateResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  CreateData data = 3;
+}
+
+// 建群命令受理结果；群已创建，受邀成员在MQ后台处理。
+message CreateData {
+  dto_group.Conversation conversation = 1;
+  uint32 queued_member_count = 2;
+  uint64 task_id = 3;
+}
+
+message UpdateReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 群名。
+  // binding: omitempty,min=1,max=128
+  optional string conv_name = 3;
+  // 群头像，可清空。
+  // binding: omitempty,max=160
+  optional string avatar = 4;
+  // 简介，可清空。
+  // binding: omitempty,max=255
+  optional string about = 5;
+}
+message UpdateResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message DetailReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message DetailResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.Conversation data = 3;
+}
+
+message ListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 增量游标版本，首次为0。
+  uint64 after_ver = 2;
+  // 同版本内的对象ID游标。
+  uint64 after_id = 3;
+  // 列表代次，首次为0。
+  uint64 state_id = 4;
+  // 固定分页水位，后续页原样传回。
+  optional uint64 expected_ver = 5;
+  // 全量模式；包含版本0存量记录。
+  bool full = 6;
+  // 分页大小，默认50，最大500。
+  // binding: max=500
+  uint32 limit = 7;
+}
+message ListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  ListData data = 3;
+}
+
+message SearchReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 公开群名称或精确群ID。
+  // binding: required,max=128
+  string keyword = 2;
+  // 上一页最后对象ID，首次为0。
+  uint64 after_id = 3;
+  // 分页大小，默认50，最大200。
+  // binding: max=200
+  uint32 limit = 4;
+}
+message SearchResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  SearchData data = 3;
+}
+
+message SendRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 申请说明。
+  // binding: max=255
+  string request_msg = 3;
+}
+message SendRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.GroupRequest data = 3;
+}
+
+message RequestListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 群ID；0查询全部本人申请或有权审批的群。
+  uint64 conv_id = 2;
+  // 上一页最后对象ID，首次为0。
+  uint64 after_id = 3;
+  // 分页大小，默认50，最大200。
+  // binding: max=200
+  uint32 limit = 4;
+  // true查询本人发出，false查询有权审批的申请。
+  bool sent = 5;
+  // 仅查询未过期的待处理申请。
+  bool pending = 6;
+}
+message RequestListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  RequestListData data = 3;
+}
+
+message AcceptRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 申请ID。
+  // binding: required,gt=0
+  uint64 request_id = 3;
+  // 审批说明。
+  // binding: max=255
+  string handle_msg = 4;
+}
+message AcceptRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message RejectRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 申请ID。
+  // binding: required,gt=0
+  uint64 request_id = 3;
+  // 审批说明。
+  // binding: max=255
+  string handle_msg = 4;
+}
+message RejectRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message AddMemberReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 邀请成员列表。
+  // binding: required,min=1,max=10000,unique,dive,gt=0
+  repeated uint64 member_uids = 3;
+}
+message AddMemberResp {
+  int32 code = 1;
+  string msg = 2;
+  MemberTaskAcceptedData data = 3;
+}
+message MemberTaskAcceptedData {
+  uint64 task_id = 1;
+  uint32 queued_member_count = 2;
+}
+
+message RemoveMemberReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+}
+message RemoveMemberResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message MemberListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 上一页最后对象ID，首次为0。
+  uint64 after_id = 3;
+  // 分页大小，默认50，最大200。
+  // binding: max=200
+  uint32 limit = 4;
+}
+message MemberListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  MemberListData data = 3;
+}
+
+message MemberSearchReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 群内别名、公开昵称或成员UID的匹配词；空值返回最前20名。
+  // binding: max=64
+  string keyword = 3;
+}
+message MemberSearchResp {
+  int32 code = 1;
+  string msg = 2;
+  MemberSearchData data = 3;
+}
+message MemberSearchData {
+  // 最多20名有效成员，不包含查询者本人。
+  repeated dto_group.MemberSearchItem items = 1;
+  // 本人按当前群配置可选择@所有人。
+  bool can_mention_all = 2;
+}
+
+message MemberDetailReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+}
+message MemberDetailResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.ConversationMember data = 3;
+}
+
+message SelfDetailReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message SelfDetailResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.ConversationMember data = 3;
+}
+
+message UpdateNicknameReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 自己的群昵称，空字符串清空。
+  // binding: max=64
+  string nickname = 3;
+}
+message UpdateNicknameResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message AddAdminReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+  // 管理员权限：bit2邀请/审批，bit3管理资料，bit4置顶，bit5移除/禁言。
+  // binding: max=63
+  uint64 admin_rights = 4;
+}
+message AddAdminResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message RemoveAdminReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+}
+message RemoveAdminResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message TransferOwnershipReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+}
+message TransferOwnershipResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message MuteMemberReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+  // 禁言截止毫秒；0永久，必须为未来时间。
+  uint64 until_ts = 4;
+}
+message MuteMemberResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message UnmuteMemberReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 3;
+}
+message UnmuteMemberResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message MuteAllReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message MuteAllResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message UnmuteAllReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message UnmuteAllResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message NoticeReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message NoticeResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.GroupNotice data = 3;
+}
+
+message UpdateNoticeReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 公告内容，可清空。
+  // binding: max=16384
+  string content = 3;
+  // 期望公告版本；0首次创建。
+  uint64 expected_ver = 4;
+}
+message UpdateNoticeResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.GroupNotice data = 3;
+}
+
+message ConfigReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message ConfigResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_group.GroupConfig data = 3;
+}
+
+message UpdateConfigReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // 入群0直接1审批2仅邀请。
+  // binding: omitempty,max=2
+  optional uint32 join_policy = 3;
+  // 邀请0管理1全员。
+  // binding: omitempty,max=1
+  optional uint32 invite_policy = 4;
+  // 允许搜索。
+  optional bool search_enabled = 5;
+  // 新成员可看历史。
+  optional bool history_visible = 6;
+  // 人数上限，不能小于当前人数。
+  // binding: omitempty,min=1,max=300000
+  optional uint32 member_limit = 7;
+  // @所有人权限；0:仅群主和管理员 1:全部有效成员。
+  // binding: omitempty,max=1
+  optional uint32 mention_all_policy = 8;
+}
+message UpdateConfigResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message LeaveReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message LeaveResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message DissolveReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标群ID。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message DissolveResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message RequestListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_group.GroupRequest items = 1;
+  // 是否还有下一页。
+  bool has_more = 2;
+  // 下一页对象ID游标。
+  uint64 next_id = 3;
+}
+message SearchData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_group.Conversation items = 1;
+  // 是否还有下一页。
+  bool has_more = 2;
+  // 下一页对象ID游标。
+  uint64 next_id = 3;
+}
+message MemberListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_group.ConversationMember items = 1;
+  // 是否还有下一页。
+  bool has_more = 2;
+  // 下一页对象ID游标。
+  uint64 next_id = 3;
+}
+message ListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_group.UserConversation items = 1;
+  // 列表同步代次，后续请求原样传回。
+  uint64 state_id = 2;
+  // 本轮分页水位，后续页作为expected_ver传回。
+  uint64 ver = 3;
+  // 是否还有下一页。
+  bool has_more = 4;
+  // 后续页或下一轮增量的版本游标。
+  uint64 next_ver = 5;
+  // 下一页对象ID游标。
+  uint64 next_id = 6;
+  // 本页有效群的共享资料；按conv_id与items组合，不参与关系版本合并。
+  repeated dto_group.Conversation groups = 7;
+}
+
+message MemberTaskStatusReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+  // binding: omitempty,gt=0
+  uint64 task_id = 3;
+}
+message MemberTaskStatusResp {
+  int32 code = 1;
+  string msg = 2;
+  MemberTaskStatusData data = 3;
+}
+message MemberTaskStatusData {
+  uint32 pending_count = 1;
+  uint32 succeeded_count = 2;
+  uint32 failed_count = 3;
+  repeated uint64 failed_member_uids = 4;
+}
+
+// 内部批量发送权限请求；每批最多500个同类型会话。
+message BatchAccessReq {
+  // 可信操作者UID。
+  int64 uid = 1;
+  // 本批请求的会话类型，服务端核对实际类型。
+  uint32 conv_type = 2;
+  // 本批会话ID，最多500个。
+  repeated uint64 conv_ids = 3;
+}
+message BatchAccessResp {
+  // 结果码；0成功，非0表示业务拒绝。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 本批访问快照。
+  repeated dto_msg.Access data = 3;
+}
+
+
+message ListMembersData {
+  // 本次查询的成员投影列表。
+  repeated dto_msg.MemberChange members = 1;
+  // conversation_member.member_ver对应的成员版本。
+  uint64 member_ver = 2;
+  // 是否还有后续页，使用最后成员的版本和UID继续查询。
+  bool has_more = 3;
+}
+
+// 用于已授权业务的历史参与者展示，包含已退出成员的群昵称。
+message MemberDisplaysReq {
+  // 群会话ID。
+  uint64 conv_id = 1;
+  // 明确的参与者UID，最多500名；不展开全群。
+  repeated uint64 member_uids = 2;
+}
+message MemberDisplaysResp {
+  int32 code = 1;
+  string msg = 2;
+  // 当前群昵称、公开昵称与头像；不是权限凭据。
+  repeated dto_group.MemberSearchItem data = 3;
+}
+
+message CardReq {
+  // 已登录用户身份，由HTTP入口注入。
+  // gateway: true
+  int64 uid = 1;
+  // 分享的群ID；名片不授予入群权限。
+  // binding: required,gt=0
+  uint64 conv_id = 2;
+}
+message CardResp {
+  int32 code = 1;
+  string msg = 2;
+  CardData data = 3;
+}
+message CardData {
+  // 对名片访问者开放的基础资料。
+  dto_group.GroupCard group = 1;
+  // 本人当前是否为有效成员。
+  bool is_member = 2;
+  // 本人角色；0普通成员 1管理员 2群主，仅is_member时有效。
+  uint32 role = 3;
+  // 本人管理员权限，不授予其他人的权限。
+  uint64 admin_rights = 4;
+  // 当前是否允许提交加入/申请；写入口仍实时校验。
+  bool can_join = 5;
+  // 未加入时的加群规则；0自由加入 1需审批 2仅邀请。
+  uint32 join_policy = 6;
+  // 本人是否有未过期的待审批申请。
+  bool request_pending = 7;
+  // 不可加入或需要审批的原因。
+  string join_hint = 8;
+}

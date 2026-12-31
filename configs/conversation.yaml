@@ -1,0 +1,54 @@
+name: conversation
+instance_id: conversation-1
+ip: 127.0.0.1
+port: 6802
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: chat
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 200
+  # 保留高峰已建立的连接，低负载连续空闲一分钟后回收。
+  max_idle_conns: 200
+  max_idle_time: 60000
+  log_level: 1
+
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_MSG_STORE]
+  group_id: conversation_activity
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+  # 新消费组从当前位置开始；既有会话由排序时的惰性回填补齐。
+  offsets_initial: -1
+  assignor: range
+  auto_commit_interval: 1s
+  return_errors: true
+
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+grpc:
+  history:
+    service_name: history
+    timeout: 5s

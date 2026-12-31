@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="760" viewBox="0 0 1600 760" role="img" aria-labelledby="title desc">
+  <title id="title">LARK 即时通讯系统架构</title>
+  <desc id="desc">Chatly Web 经 HTTP 访问 interfaces 和业务服务。消息经 Kafka 进入 msg_store，Outbox 事件经 relay 和 gateway 通过 WebSocket 下行。业务服务使用 MySQL、Redis 和 etcd。</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08111f"/>
+      <stop offset="0.58" stop-color="#101a31"/>
+      <stop offset="1" stop-color="#0b1424"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24d8e0"/>
+      <stop offset="1" stop-color="#4587ff"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9d7cf9"/>
+      <stop offset="1" stop-color="#5d8bff"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8b75c"/>
+      <stop offset="1" stop-color="#ed745d"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#253650" stroke-width="1" opacity="0.28"/>
+    </pattern>
+    <filter id="shadow" x="-25%" y="-40%" width="150%" height="200%">
+      <feDropShadow dx="0" dy="12" stdDeviation="15" flood-color="#000814" flood-opacity="0.38"/>
+    </filter>
+    <marker id="arrowCyan" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#56cfe8" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowViolet" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#a895ff" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowAmber" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#f8b75c" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .title { fill: #f5f8ff; font-size: 35px; font-weight: 700; letter-spacing: 0.5px; }
+      .subtitle { fill: #91a6c3; font-size: 16px; }
+      .section { fill: #91a6c3; font-size: 14px; font-weight: 700; letter-spacing: 2px; }
+      .name { fill: #f3f7ff; font-size: 24px; font-weight: 700; }
+      .detail { fill: #9eb0c8; font-size: 15px; }
+      .smallName { fill: #f3f7ff; font-size: 20px; font-weight: 700; }
+      .edge { fill: #b7c9df; font-size: 14px; font-weight: 600; }
+      .cyanLine { fill: none; stroke: #56cfe8; stroke-width: 2.5; marker-end: url(#arrowCyan); }
+      .violetLine { fill: none; stroke: #a895ff; stroke-width: 2.5; marker-end: url(#arrowViolet); }
+      .amberLine { fill: none; stroke: #f8b75c; stroke-width: 2.5; marker-end: url(#arrowAmber); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="760" fill="url(#background)"/>
+  <rect width="1600" height="760" fill="url(#grid)"/>
+  <circle cx="1430" cy="-40" r="290" fill="#3770d6" opacity="0.08"/>
+  <circle cx="-80" cy="760" r="320" fill="#17bac5" opacity="0.07"/>
+
+  <text x="84" y="68" class="title">LARK  系统架构</text>
+  <text x="84" y="98" class="subtitle">实时通信 · 共享写入 · 增量同步 · 异步投递</text>
+  <text x="150" y="146" class="section">CLIENT</text>
+  <text x="457" y="146" class="section">API GATEWAY</text>
+  <text x="767" y="146" class="section">DOMAIN SERVICES</text>
+  <text x="1220" y="146" class="section">INFRASTRUCTURE</text>
+
+  <g filter="url(#shadow)">
+    <rect x="145" y="164" width="220" height="112" rx="18" fill="#11243a" stroke="#2e8caa" stroke-width="1.5"/>
+    <rect x="145" y="164" width="5" height="112" rx="2" fill="url(#cyan)"/>
+    <text x="174" y="207" class="name">Chatly Web</text>
+    <text x="174" y="240" class="detail">Vue 3 · IndexedDB</text>
+
+    <rect x="455" y="164" width="220" height="112" rx="18" fill="#16213b" stroke="#5268a0" stroke-width="1.5"/>
+    <rect x="455" y="164" width="5" height="112" rx="2" fill="url(#violet)"/>
+    <text x="484" y="207" class="name">interfaces</text>
+    <text x="484" y="240" class="detail">HTTP API · 鉴权</text>
+
+    <rect x="765" y="164" width="330" height="112" rx="18" fill="#18233c" stroke="#6264ab" stroke-width="1.5"/>
+    <rect x="765" y="164" width="5" height="112" rx="2" fill="url(#violet)"/>
+    <text x="794" y="207" class="name">业务服务</text>
+    <text x="794" y="240" class="detail">用户 · 关系 · 群组 · 会话 · 消息</text>
+
+    <rect x="1220" y="164" width="230" height="73" rx="15" fill="#142537" stroke="#338b9a" stroke-width="1.4"/>
+    <text x="1246" y="208" class="smallName">MySQL</text>
+    <text x="1355" y="208" class="detail">权威数据</text>
+    <rect x="1220" y="253" width="230" height="73" rx="15" fill="#142537" stroke="#338b9a" stroke-width="1.4"/>
+    <text x="1246" y="297" class="smallName">Redis</text>
+    <text x="1350" y="297" class="detail">缓存 / 会话</text>
+    <rect x="1220" y="342" width="230" height="73" rx="15" fill="#142537" stroke="#338b9a" stroke-width="1.4"/>
+    <text x="1246" y="386" class="smallName">etcd</text>
+    <text x="1330" y="386" class="detail">注册 / 发现</text>
+  </g>
+
+  <path d="M 365 220 H 445" class="cyanLine"/>
+  <text x="386" y="207" class="edge">HTTP</text>
+  <path d="M 675 220 H 755" class="violetLine"/>
+  <text x="697" y="207" class="edge">gRPC</text>
+  <path d="M 1095 197 H 1210" class="cyanLine"/>
+  <path d="M 1095 220 H 1152 V 288 H 1210" class="cyanLine"/>
+  <path d="M 1095 242 H 1135 V 377 H 1210" class="cyanLine" stroke-dasharray="6 6"/>
+
+  <path d="M 84 455 H 1510" stroke="#36425c" stroke-width="1"/>
+  <text x="145" y="489" class="section">ASYNC MESSAGE PIPELINE</text>
+
+  <g filter="url(#shadow)">
+    <rect x="765" y="529" width="330" height="118" rx="18" fill="#2b2436" stroke="#a67a54" stroke-width="1.5"/>
+    <rect x="765" y="529" width="5" height="118" rx="2" fill="url(#amber)"/>
+    <text x="794" y="574" class="name">msg_store</text>
+    <text x="794" y="608" class="detail">事务落库 · Outbox · 幂等回执</text>
+
+    <rect x="455" y="529" width="220" height="118" rx="18" fill="#25243c" stroke="#8270b4" stroke-width="1.5"/>
+    <rect x="455" y="529" width="5" height="118" rx="2" fill="url(#violet)"/>
+    <text x="484" y="574" class="name">relay</text>
+    <text x="484" y="608" class="detail">接收范围解析</text>
+
+    <rect x="145" y="529" width="220" height="118" rx="18" fill="#11243a" stroke="#2e8caa" stroke-width="1.5"/>
+    <rect x="145" y="529" width="5" height="118" rx="2" fill="url(#cyan)"/>
+    <text x="174" y="574" class="name">gateway</text>
+    <text x="174" y="608" class="detail">WebSocket 在线下行</text>
+  </g>
+
+  <path d="M 930 276 V 519" class="amberLine"/>
+  <rect x="948" y="381" width="115" height="29" rx="7" fill="#272235"/>
+  <text x="959" y="401" class="edge">Kafka 命令</text>
+  <path d="M 765 588 H 685" class="violetLine"/>
+  <text x="684" y="556" class="edge">Outbox</text>
+  <text x="692" y="575" class="edge">Kafka</text>
+  <path d="M 455 588 H 375" class="violetLine"/>
+  <text x="389" y="573" class="edge">Kafka</text>
+  <path d="M 145 588 H 91 V 220 H 135" class="cyanLine"/>
+  <rect x="55" y="383" width="109" height="28" rx="7" fill="#122a3b"/>
+  <text x="64" y="402" class="edge">WebSocket</text>
+
+  <text x="84" y="715" class="subtitle">HTTP 查询与命令  /  Kafka 异步处理  /  WebSocket 在线推送</text>
+  <text x="1380" y="715" class="subtitle">LARK IM</text>
+</svg>

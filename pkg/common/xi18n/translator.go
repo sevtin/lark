@@ -1,163 +1,165 @@
 package xi18n
 
 import (
-	"encoding/json"
+	"bytes"
 	"fmt"
-	"gopkg.in/yaml.v3"
-	"html/template"
-	"io/ioutil"
+	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
+	"text/template"
+
+	"github.com/spf13/cast"
+	"gopkg.in/yaml.v3"
 )
 
 // Translator 结构体用于存储和管理翻译
 type Translator struct {
-	sync.RWMutex
-	translations map[string]map[any]string
+	mu           sync.RWMutex
+	translations map[string]map[string]translation
 	defaultLang  string // 默认语言
 }
 
-// NewTranslator 创建一个新的 Translator 实例
-func NewTranslator() *Translator {
+// translation 同时保存原文和已解析模板。
+// 没有模板动作的翻译可以直接返回原文，避免每次调用都执行 template。
+type translation struct {
+	text     string
+	template *template.Template
+	dynamic  bool
+}
+
+// New 创建一个 Translator。
+func New() *Translator {
 	return &Translator{
-		translations: make(map[string]map[any]string),
-		defaultLang:  LANG_EN,
+		translations: make(map[string]map[string]translation),
+		defaultLang:  normalizeLang(LANG_EN),
 	}
 }
 
-// AddTranslation 添加一个翻译
-func (t *Translator) AddTranslation(lang string, key any, translation string) {
-	t.Lock()
-	defer t.Unlock()
-	if t.translations[lang] == nil {
-		t.translations[lang] = make(map[any]string)
-	}
-	t.translations[lang][key] = translation
-}
-
-// Translate 翻译一个 key
-func (t *Translator) Translate(lang string, key any) (translation string) {
-	t.RLock()
-	defer t.RUnlock()
-	var (
-		langMap map[any]string
-		ok      bool
-	)
-	if langMap, ok = t.translations[lang]; ok {
-		if translation, ok = langMap[key]; ok {
-			return
-		}
-	}
-	if t.defaultLang == "" {
-		translation, _ = toString(key)
-		return
-	}
-	if langMap, ok = t.translations[t.defaultLang]; ok {
-		if translation, ok = langMap[key]; ok {
-			return
-		}
-	}
-	translation, _ = toString(key)
-	return
-}
-
-func toString(i any) (string, error) {
-	if i == nil {
-		return "", nil
-	}
-	switch s := i.(type) {
-	case string:
-		return s, nil
-	case bool:
-		return strconv.FormatBool(s), nil
-	case float64:
-		return strconv.FormatFloat(s, 'f', -1, 64), nil
-	case float32:
-		return strconv.FormatFloat(float64(s), 'f', -1, 32), nil
-	case int:
-		return strconv.Itoa(s), nil
-	case int64:
-		return strconv.FormatInt(s, 10), nil
-	case int32:
-		return strconv.Itoa(int(s)), nil
-	case int16:
-		return strconv.FormatInt(int64(s), 10), nil
-	case int8:
-		return strconv.FormatInt(int64(s), 10), nil
-	case uint:
-		return strconv.FormatUint(uint64(s), 10), nil
-	case uint64:
-		return strconv.FormatUint(uint64(s), 10), nil
-	case uint32:
-		return strconv.FormatUint(uint64(s), 10), nil
-	case uint16:
-		return strconv.FormatUint(uint64(s), 10), nil
-	case uint8:
-		return strconv.FormatUint(uint64(s), 10), nil
-	case json.Number:
-		return s.String(), nil
-	case []byte:
-		return string(s), nil
-	case template.HTML:
-		return string(s), nil
-	case template.URL:
-		return string(s), nil
-	case template.JS:
-		return string(s), nil
-	case template.CSS:
-		return string(s), nil
-	case template.HTMLAttr:
-		return string(s), nil
-	case nil:
-		return "", nil
-	case fmt.Stringer:
-		return s.String(), nil
-	case error:
-		return s.Error(), nil
-	default:
-		return "", fmt.Errorf("unable to cast %#v of type %T to string", i, i)
-	}
-}
-
-// LoadTranslationsFromFiles 从指定目录加载所有 YAML 翻译文件
-func (t *Translator) LoadTranslationsFromFiles(dir string) error {
-	files, err := ioutil.ReadDir(dir)
+// Template 返回 key 对应的已解析模板。
+func (t *Translator) Template(lang string, key any) *template.Template {
+	keyString, err := cast.ToStringE(key)
 	if err != nil {
-		return fmt.Errorf("error reading directory: %v", err)
+		return nil
+	}
+	value, ok := t.find(lang, keyString)
+	if !ok {
+		return nil
+	}
+	// Clone 隔离模板命名空间，但仍共享语法树，需要一并复制。
+	tp, _ := value.template.Clone()
+	for _, associated := range tp.Templates() {
+		associated.Tree = associated.Tree.Copy()
+	}
+	return tp
+}
+
+func (t *Translator) find(lang, key string) (translation, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, candidate := range []string{normalizeLang(lang), t.defaultLang} {
+		for candidate != "" {
+			if value, ok := t.translations[candidate][key]; ok {
+				return value, true
+			}
+			separator := strings.LastIndexByte(candidate, '-')
+			if separator < 0 {
+				break
+			}
+			candidate = candidate[:separator]
+		}
+	}
+	return translation{}, false
+}
+
+func normalizeLang(lang string) string {
+	return strings.ToLower(strings.TrimSpace(strings.ReplaceAll(lang, "_", "-")))
+}
+
+// LoadDir 加载目录中的 YAML 翻译，全部解析成功后一次性合并到现有翻译表。
+func (t *Translator) LoadDir(dir string) error {
+	if dir == "" {
+		return fmt.Errorf("translation directory is empty")
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("error reading directory %q: %w", dir, err)
 	}
 
+	loaded := make(map[string]map[string]translation)
 	for _, file := range files {
-		if filepath.Ext(file.Name()) == ".yaml" || filepath.Ext(file.Name()) == ".yml" {
-			lang := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
-			err := t.loadTranslationFile(filepath.Join(dir, file.Name()), lang)
-			if err != nil {
-				return fmt.Errorf("error loading translation file %s: %v", file.Name(), err)
-			}
+		ext := filepath.Ext(file.Name())
+		if file.IsDir() || (ext != ".yaml" && ext != ".yml") {
+			continue
+		}
+		lang := normalizeLang(strings.TrimSuffix(file.Name(), ext))
+		if lang == "" {
+			return fmt.Errorf("empty language in translation file %s", file.Name())
+		}
+		entries, err := loadFile(filepath.Join(dir, file.Name()))
+		if err != nil {
+			return fmt.Errorf("error loading translation file %s: %w", file.Name(), err)
+		}
+		if loaded[lang] == nil {
+			loaded[lang] = make(map[string]translation)
+		}
+		for key, value := range entries {
+			loaded[lang][key] = value
 		}
 	}
 
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.translations == nil {
+		t.translations = make(map[string]map[string]translation)
+	}
+	for lang, entries := range loaded {
+		if t.translations[lang] == nil {
+			t.translations[lang] = make(map[string]translation)
+		}
+		for key, value := range entries {
+			t.translations[lang][key] = value
+		}
+	}
 	return nil
 }
 
-// loadTranslationFile 加载单个翻译文件
-func (t *Translator) loadTranslationFile(filePath, lang string) error {
+// loadFile 读取并解析单个翻译文件，不修改翻译表。
+func loadFile(filePath string) (map[string]translation, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	var translations map[any]string
-	err = yaml.Unmarshal(data, &translations)
-	if err != nil {
-		return err
+	var raw map[any]string
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&raw); err != nil && err != io.EOF {
+		return nil, err
 	}
-
-	for key, translation := range translations {
-		t.AddTranslation(lang, key, translation)
+	// 每个文件只接受一张翻译表，避免静默丢弃后续 YAML 文档。
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("multiple YAML documents are not supported")
 	}
-
-	return nil
+	entries := make(map[string]translation, len(raw))
+	for key, text := range raw {
+		keyString, err := cast.ToStringE(key)
+		if err != nil {
+			return nil, fmt.Errorf("invalid translation key %#v: %w", key, err)
+		}
+		if _, exists := entries[keyString]; exists {
+			return nil, fmt.Errorf("duplicate translation key %q", keyString)
+		}
+		tp, err := template.New("translation").Option("missingkey=error").Parse(text)
+		if err != nil {
+			return nil, fmt.Errorf("invalid translation template for key %q: %w", keyString, err)
+		}
+		entries[keyString] = translation{
+			text: text, template: tp, dynamic: strings.Contains(text, "{{"),
+		}
+	}
+	return entries, nil
 }

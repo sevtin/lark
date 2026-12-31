@@ -1,0 +1,17 @@
+syntax = "proto3";
+package pb_conversation;
+option go_package = "lark/pkg/proto/pb_conversation;pb_conversation";
+import "pkg/proto/pb_conversation/conversation.proto";
+
+// 内部派生缓存信封，不作为HTTP/RPC请求或响应；版本必须经实时源校验。
+message ConversationListCacheEntry {
+  string version = 1;
+  ConversationItem item = 2;
+}
+// 显式保留空位置，避免protobuf重复消息把nil槽位恢复为非nil空对象。
+message ConversationListCacheSlot {
+  ConversationItem item = 1;
+}
+message ConversationListCacheBatch {
+  repeated ConversationListCacheSlot slots = 1;
+}

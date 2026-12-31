@@ -1,55 +1,28 @@
 package xsnowflake
 
-import (
-	"github.com/bwmarrin/snowflake"
-	"lark/pkg/utils"
-	"math/rand"
-	"strconv"
-)
+import "github.com/bwmarrin/snowflake"
 
-var (
-	Snowflake     *snowflakeNode
-	maxNodeNumber = 1023
-)
+// Snowflake is the default node. Initialize it once before generating IDs.
+var Snowflake *snowflake.Node
 
-type snowflakeNode struct {
-	node *snowflake.Node
-}
-
-func NewSnowflake(n int) {
-	var (
-		node *snowflake.Node
-		err  error
-	)
-	if n < 0 || n > maxNodeNumber {
-		n = 1
-	}
-	// Create a new Node with a Node number of 1
-	node, err = snowflake.NewNode(int64(n))
+// NewSnowflake initializes the default node at startup, before serving requests.
+// Node IDs (0..1023 by default) must be unique across all nodes and servers.
+// Recreating a node with the same ID can produce duplicate IDs.
+func NewSnowflake(nodeID int) error {
+	node, err := snowflake.NewNode(int64(nodeID))
 	if err != nil {
-		return
+		return err
 	}
-	Snowflake = &snowflakeNode{node}
+	Snowflake = node
+	return nil
 }
 
-// Generate a snowflake ID.
+// NewSnowflakeID returns an ID from the initialized default node.
 func NewSnowflakeID() int64 {
-	if Snowflake == nil {
-		NewSnowflake(rand.Intn(maxNodeNumber))
-	}
-	return Snowflake.node.Generate().Int64()
+	return Snowflake.Generate().Int64()
 }
 
+// NewStrSnowflakeID returns a decimal ID from the initialized default node.
 func NewStrSnowflakeID() string {
-	if Snowflake == nil {
-		NewSnowflake(rand.Intn(maxNodeNumber))
-	}
-	return Snowflake.node.Generate().String()
-}
-
-func DefaultLarkId() string {
-	if Snowflake == nil {
-		NewSnowflake(rand.Intn(maxNodeNumber))
-	}
-	return utils.SixteenMD5(strconv.FormatInt(NewSnowflakeID(), 10))
+	return Snowflake.Generate().String()
 }

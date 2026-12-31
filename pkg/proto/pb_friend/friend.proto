@@ -1,0 +1,361 @@
+syntax = "proto3";
+package pb_friend;
+option go_package = "lark/pkg/proto/pb_friend;pb_friend";
+import "pkg/proto/dto_msg/msg.proto";
+import "pkg/proto/dto_friend/friend.proto";
+service FriendService {
+  rpc SendRequest(SendRequestReq) returns (SendRequestResp);
+  rpc RequestList(RequestListReq) returns (RequestListResp);
+  rpc AcceptRequest(AcceptRequestReq) returns (AcceptRequestResp);
+  rpc RejectRequest(RejectRequestReq) returns (RejectRequestResp);
+  rpc Delete(DeleteReq) returns (DeleteResp);
+  rpc List(ListReq) returns (ListResp);
+  rpc Detail(DetailReq) returns (DetailResp);
+  rpc UpdateRemark(UpdateRemarkReq) returns (UpdateRemarkResp);
+  rpc Relation(RelationReq) returns (RelationResp);
+  rpc Block(BlockReq) returns (BlockResp);
+  rpc Unblock(UnblockReq) returns (UnblockResp);
+  rpc BlockedList(BlockedListReq) returns (BlockedListResp);
+  rpc OpenConversation(OpenConversationReq) returns (OpenConversationResp);
+
+  // 内部批量发送授权，不供HTTP直接调用。
+  rpc BatchAccess(BatchAccessReq) returns (BatchAccessResp);
+  rpc Access(AccessReq) returns (AccessResp);
+  rpc ValidateMembers(ValidateMembersReq) returns (ValidateMembersResp);
+}
+message AccessReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  int64 uid = 1;
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 2;
+  // 会话类型；1:私聊（含收藏消息） 2:群聊 3:广播频道；须与真实会话一致。
+  uint32 conv_type = 3;
+  // 仅查询实时读取权限和历史边界；不查询好友发送限制，响应不可用于授权发送。
+  bool read_only = 4;
+  // 仅发送和合并转发时查询接收人给发送人的备注。
+  bool include_remark = 5;
+}
+message AccessResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  dto_msg.Access data = 3;
+}
+message ValidateMembersReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  int64 uid = 1;
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 2;
+  // 需要校验的显式成员UID列表，最多500个，不展开全体成员。
+  repeated uint64 member_uids = 3;
+  // 会话类型；1:私聊（含收藏消息） 2:群聊 3:广播频道；须与真实会话一致。
+  uint32 conv_type = 4;
+}
+message ValidateMembersResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 本次查询的成员投影。
+  repeated dto_msg.Member data = 3;
+}
+
+message SendRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+  // 申请说明。
+  // binding: max=255
+  string request_msg = 3;
+  // 来源；0未知1账户2手机号3群4名片。
+  // binding: max=4
+  uint32 source = 4;
+}
+message SendRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_friend.FriendRequest data = 3;
+}
+
+message RequestListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // true查询发出，默认收到。
+  bool sent = 2;
+  // 上一页最后对象ID，首次为0。
+  uint64 after_id = 3;
+  // 分页大小，默认50，最大200。
+  // binding: max=200
+  uint32 limit = 4;
+  // 仅查询未过期的待处理申请。
+  bool pending = 5;
+}
+message RequestListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  RequestListData data = 3;
+}
+
+message AcceptRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 申请ID。
+  // binding: required,gt=0
+  uint64 request_id = 2;
+  // 审批说明。
+  // binding: max=255
+  string handle_msg = 3;
+}
+message AcceptRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message RejectRequestReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 申请ID。
+  // binding: required,gt=0
+  uint64 request_id = 2;
+  // 审批说明。
+  // binding: max=255
+  string handle_msg = 3;
+}
+message RejectRequestResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message DeleteReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message DeleteResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message ListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 增量游标版本，首次为0。
+  uint64 after_ver = 2;
+  // 同版本内的对象ID游标。
+  uint64 after_id = 3;
+  // 列表代次，首次为0。
+  uint64 state_id = 4;
+  // 固定分页水位，后续页原样传回。
+  optional uint64 expected_ver = 5;
+  // 全量模式；包含版本0存量记录。
+  bool full = 6;
+  // 分页大小，默认50，最大500。
+  // binding: max=500
+  uint32 limit = 7;
+}
+message ListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  ListData data = 3;
+}
+
+message DetailReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message DetailResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  dto_friend.FriendDetail data = 3;
+}
+
+message UpdateRemarkReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+  // 个人备注，空字符串清空。
+  // binding: max=64
+  string remark = 3;
+}
+message UpdateRemarkResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message RelationReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message RelationResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  RelationData data = 3;
+}
+
+message BlockReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message BlockResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message UnblockReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 目标用户UID。
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message UnblockResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+}
+
+message BlockedListReq {
+  // 可信操作者UID，由网关注入。
+  // gateway: true
+  int64 uid = 1;
+  // 上一页最后对象ID，首次为0。
+  uint64 after_id = 2;
+  // 分页大小，默认50，最大200。
+  // binding: max=200
+  uint32 limit = 3;
+}
+message BlockedListResp {
+  // 业务结果码；0成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 接口结果。
+  BlockedListData data = 3;
+}
+
+message RequestListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_friend.FriendRequest items = 1;
+  // 是否还有下一页。
+  bool has_more = 2;
+  // 下一页对象ID游标。
+  uint64 next_id = 3;
+}
+message BlockedListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_friend.UserBlock items = 1;
+  // 是否还有下一页。
+  bool has_more = 2;
+  // 下一页对象ID游标。
+  uint64 next_id = 3;
+}
+message RelationData {
+  // 双方是否为有效好友。
+  bool is_friend = 1;
+  // 本人是否拉黑对方。
+  bool blocked = 2;
+  // 对方是否拉黑本人。
+  bool blocked_by = 3;
+}
+message ListData {
+  // 本页查询投影，空页为空数组。
+  repeated dto_friend.Friend items = 1;
+  // 列表同步代次，后续请求原样传回。
+  uint64 state_id = 2;
+  // 本轮分页水位，后续页作为expected_ver传回。
+  uint64 ver = 3;
+  // 是否还有下一页。
+  bool has_more = 4;
+  // 后续页或下一轮增量的版本游标。
+  uint64 next_ver = 5;
+  // 下一页对象ID游标。
+  uint64 next_id = 6;
+}
+
+// 显式打开好友私聊；首次创建唯一私聊、成员及个人会话投影，后续调用复用。
+message OpenConversationReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: required,gt=0
+  uint64 target_uid = 2;
+}
+message OpenConversationResp {
+  int32 code = 1;
+  string msg = 2;
+  OpenConversationData data = 3;
+}
+message OpenConversationData {
+  uint64 conv_id = 1;
+}
+
+// 内部批量发送权限请求；每批最多500个同类型会话。
+message BatchAccessReq {
+  // 可信操作者UID。
+  int64 uid = 1;
+  // 本批请求的会话类型，服务端核对实际类型。
+  uint32 conv_type = 2;
+  // 本批会话ID，最多500个。
+  repeated uint64 conv_ids = 3;
+}
+message BatchAccessResp {
+  // 结果码；0成功，非0表示业务拒绝。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 本批访问快照。
+  repeated dto_msg.Access data = 3;
+}

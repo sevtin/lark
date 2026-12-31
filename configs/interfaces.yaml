@@ -1,0 +1,57 @@
+ip: 127.0.0.1
+port: 8080
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+trusted_proxies: []
+allowed_origins: []
+
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+token:
+  secret: development-access-secret-change-me
+  issuer: swallow-user
+  access_ttl: 15m
+  refresh_ttl: 720h
+
+grpc:
+  wallet:
+    service_name: wallet
+    timeout: 5s
+  red:
+    service_name: red
+    timeout: 5s
+  user:
+    service_name: user
+    timeout: 5s
+  msg:
+    service_name: msg
+    timeout: 5s
+  history:
+    service_name: history
+    timeout: 5s
+  friend:
+    service_name: friend
+    timeout: 5s
+  group:
+    service_name: group
+    timeout: 5s
+  conversation:
+    service_name: conversation
+    timeout: 5s
+  oss:
+    service_name: oss
+    timeout: 5s

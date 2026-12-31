@@ -1,0 +1,12 @@
+syntax = "proto3";
+package pb_mq;
+option go_package = "lark/pkg/proto/pb_mq;pb_mq";
+import "pkg/proto/pb_event/event.proto";
+
+// MQEvent 用于CHAT_EVENT及CHAT_EVENT_RELAY，分区键为event.event_id的十进制字符串。
+message MQEvent {
+  // 可信生产者确定的接收人UID，不能为空；重复UID只投递一次。
+  repeated uint64 target_uids = 1;
+  // 客户端事件；event_id重试不变，body按event_type解码。
+  pb_event.Event event = 2;
+}

@@ -2,8 +2,7 @@ package utils
 
 import (
 	"google.golang.org/protobuf/proto"
-	"lark/pkg/proto/pb_enum"
-	"lark/pkg/proto/pb_msg"
+	pb_msg "lark/pkg/proto/pb_msg"
 )
 
 func PrivateChatSessionKey(chatId int64, uid1 int64, uid2 int64) string {
@@ -11,9 +10,9 @@ func PrivateChatSessionKey(chatId int64, uid1 int64, uid2 int64) string {
 		sessionKey string
 	)
 	if uid1 > uid2 {
-		sessionKey = Int64ToStr(chatId) + "-" + Int64ToStr(uid1) + "-" + Int64ToStr(uid2)
+		sessionKey = Int64ToString(chatId) + "-" + Int64ToString(uid1) + "-" + Int64ToString(uid2)
 	} else {
-		sessionKey = Int64ToStr(chatId) + "-" + Int64ToStr(uid2) + "-" + Int64ToStr(uid1)
+		sessionKey = Int64ToString(chatId) + "-" + Int64ToString(uid2) + "-" + Int64ToString(uid1)
 	}
 	return MD5(sessionKey)
 }
@@ -22,66 +21,41 @@ func GroupChatSessionKey(chatId int64, uid int64) string {
 	var (
 		sessionKey string
 	)
-	sessionKey = Int64ToStr(chatId) + "-" + Int64ToStr(uid)
+	sessionKey = Int64ToString(chatId) + "-" + Int64ToString(uid)
 	return MD5(sessionKey)
 }
 
-func MsgBodyToStr(msgType pb_enum.MSG_TYPE, buf []byte) (str string) {
-	switch msgType {
-	case pb_enum.MSG_TYPE_TEXT:
-		str = Bytes2Str(buf)
-	case pb_enum.MSG_TYPE_IMAGE:
-		var (
-			content = new(pb_msg.Image)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_FILE:
-		var (
-			content = new(pb_msg.File)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_AUDIO:
-		var (
-			content = new(pb_msg.Audio)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_MEDIA:
-		var (
-			content = new(pb_msg.Media)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_STICKER:
-		var (
-			content = new(pb_msg.Sticker)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_JOINED_GROUP_CHAT:
-		var (
-			content = new(pb_msg.JoinedGroupChatMessage)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_ACCEPTED_CHAT_INVITE, pb_enum.MSG_TYPE_CHAT_INVITE_MSG, pb_enum.MSG_TYPE_QUIT_GROUP_CHAT, pb_enum.MSG_TYPE_REMOVE_CHAT_MEMBER:
-		str = Bytes2Str(buf)
-	case pb_enum.MSG_TYPE_GIVE_RED_ENV:
-		var (
-			content = new(pb_msg.GiveRedEnvelope)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
-	case pb_enum.MSG_TYPE_RECEIVE_RED_ENV:
-		var (
-			content = new(pb_msg.ReceiveRedEnvelope)
-		)
-		proto.Unmarshal(buf, content)
-		str = ToString(content)
+// MessageBodyString converts supported protobuf bodies to JSON, or returns text.
+func MessageBodyString(messageType pb_msg.MsgType, data []byte) (string, error) {
+	var message proto.Message
+	switch messageType {
+	case pb_msg.MsgType_MSG_TYPE_TEXT:
+		message = new(pb_msg.TextMsg)
+	case pb_msg.MsgType_MSG_TYPE_IMAGE:
+		message = new(pb_msg.ImageMsg)
+	case pb_msg.MsgType_MSG_TYPE_FILE:
+		message = new(pb_msg.FileMsg)
+	case pb_msg.MsgType_MSG_TYPE_VOICE:
+		message = new(pb_msg.VoiceMsg)
+	case pb_msg.MsgType_MSG_TYPE_VIDEO:
+		message = new(pb_msg.VideoMsg)
+	case pb_msg.MsgType_MSG_TYPE_MENTION_TEXT:
+		message = new(pb_msg.AtMsg)
+	case pb_msg.MsgType_MSG_TYPE_MERGE_FORWARD:
+		message = new(pb_msg.MergeMsg)
+	case pb_msg.MsgType_MSG_TYPE_CARD:
+		message = new(pb_msg.CardMsg)
+	case pb_msg.MsgType_MSG_TYPE_LOCATION:
+		message = new(pb_msg.LocationMsg)
+	case pb_msg.MsgType_MSG_TYPE_LINK:
+		message = new(pb_msg.LinkMsg)
+	case pb_msg.MsgType_MSG_TYPE_OPERATION_TIP:
+		message = new(pb_msg.OperationTipMsg)
 	default:
-		str = Bytes2Str(buf)
+		return string(data), nil
 	}
-	return
+	if err := proto.Unmarshal(data, message); err != nil {
+		return "", err
+	}
+	return JSONEncodeString(message)
 }

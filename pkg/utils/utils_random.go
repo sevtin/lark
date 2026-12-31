@@ -4,7 +4,7 @@
 package utils
 
 import (
-	"math/rand"
+	"math/rand/v2"
 )
 
 type Range struct {
@@ -12,27 +12,33 @@ type Range struct {
 	End   int
 }
 
-func RandIntFromRange(r Range) int {
-	if r.End-r.Begin <= 0 {
+func RandomInt(r Range) int {
+	if r.End <= r.Begin {
 		return r.Begin
 	}
-	return rand.Intn((r.End-r.Begin)+1) + r.Begin
+	// Unsigned arithmetic also covers ranges spanning the entire int domain.
+	width := uint64(uint(r.End)-uint(r.Begin)) + 1
+	if width == 0 {
+		return int(rand.Uint64())
+	}
+	return int(uint(r.Begin) + uint(rand.Uint64N(width)))
 }
 
-/*
- * amount:金额
- * num:剩余红包个数
- */
+// RandomRedEnvelope returns the amount of one share in the input currency unit.
 func RandomRedEnvelope(amount, num int) int {
-	var (
-		minAmount = 1
-	)
-	if amount == 0 || num == 0 {
+	return randomRedEnvelope(amount, num, rand.IntN)
+}
+
+func randomRedEnvelope(amount, num int, draw func(int) int) int {
+	const minimumShare = 1
+	if amount <= 0 || num <= 0 {
 		return 0
 	}
 	if num == 1 {
 		return amount
-	} else {
-		return rand.Intn(amount/num) + minAmount
 	}
+	if amount < num {
+		return 0
+	}
+	return draw(amount/num) + minimumShare
 }

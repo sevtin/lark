@@ -1,0 +1,4 @@
+hello_world: "世界您好"
+my_name_is: "我的名字叫 {{.Name}}"
+price: "价格: {{.Price}}"
+1989: "1989年"

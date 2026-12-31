@@ -1,66 +1,40 @@
 package config
 
 import (
-	"flag"
-	"github.com/spf13/cast"
-	"lark/pkg/common/xlog"
-	"lark/pkg/common/xsnowflake"
 	"lark/pkg/conf"
 	"lark/pkg/utils"
 )
 
 type Config struct {
-	Name                string             `yaml:"name"`
-	ServerID            int                `yaml:"server_id"`
-	Port                int                `yaml:"port"`
-	Log                 string             `yaml:"log"`
-	Etcd                *conf.Etcd         `yaml:"etcd"`
-	Redis               *conf.Redis        `yaml:"redis"`
-	AuthServer          *conf.GrpcServer   `yaml:"auth_server"`
-	UserServer          *conf.GrpcServer   `yaml:"user_server"`
-	ChatMsgServer       *conf.GrpcServer   `yaml:"chat_msg_server"`
-	MessageServer       *conf.GrpcServer   `yaml:"message_server"`
-	LinkServer          *conf.GrpcServer   `yaml:"link_server"`
-	ChatMemberServer    *conf.GrpcServer   `yaml:"chat_member_server"`
-	ChatInviteServer    *conf.GrpcServer   `yaml:"chat_invite_server"`
-	ChatServer          *conf.GrpcServer   `yaml:"chat_server"`
-	AvatarServer        *conf.GrpcServer   `yaml:"avatar_server"`
-	ConvoServer         *conf.GrpcServer   `yaml:"convo_server"`
-	LbsServer           *conf.GrpcServer   `yaml:"lbs_server"`
-	RedEnvServer        *conf.GrpcServer   `yaml:"red_env_server"`
-	RedEnvReceiveServer *conf.GrpcServer   `yaml:"red_env_receive_server"`
-	OrderServer         *conf.GrpcServer   `yaml:"order_server"`
-	PaymentServer       *conf.GrpcServer   `yaml:"payment_server"`
-	Jaeger              *conf.Jaeger       `yaml:"jaeger"`
-	Github              *conf.GithubOAuth2 `yaml:"github_oauth2"`
-	Google              *conf.GoogleOAuth2 `yaml:"google_oauth2"`
+	GRPC           GRPC           `yaml:"grpc"`
+	Redis          conf.Redis     `yaml:"redis"`
+	Token          conf.UserToken `yaml:"token"`
+	IP             string         `yaml:"ip"`
+	Port           int            `yaml:"port"`
+	Namespace      string         `yaml:"namespace"`
+	ServiceSecret  string         `yaml:"service_secret"`
+	Etcd           conf.Etcd      `yaml:"etcd"`
+	TrustedProxies []string       `yaml:"trusted_proxies"`
+	AllowedOrigins []string       `yaml:"allowed_origins"`
 }
 
-var (
-	config = new(Config)
-)
-
-var (
-	confFile = flag.String("cfg", "./configs/api_gateway.yaml", "config file")
-	serverId = flag.Int("sid", 1, "server id")
-	port     = flag.Int("p", 8088, "api gateway default listen port 8088")
-)
-
-func init() {
-	flag.Parse()
-	utils.YamlToStruct(*confFile, config)
-
-	config.ServerID = *serverId
-	config.Port = *port
-
-	xsnowflake.NewSnowflake(config.ServerID)
-	xlog.Shared(config.Log, config.Name+cast.ToString(config.ServerID))
+// GRPC lists the outbound services required by this application.
+type GRPC struct {
+	Wallet       conf.GRPCClient `yaml:"wallet"`
+	Red          conf.GRPCClient `yaml:"red"`
+	User         conf.GRPCClient `yaml:"user"`
+	Msg          conf.GRPCClient `yaml:"msg"`
+	Friend       conf.GRPCClient `yaml:"friend"`
+	Group        conf.GRPCClient `yaml:"group"`
+	History      conf.GRPCClient `yaml:"history"`
+	Conversation conf.GRPCClient `yaml:"conversation"`
+	OSS          conf.GRPCClient `yaml:"oss"`
 }
 
-func NewConfig() *Config {
-	return config
-}
-
-func GetConfig() *Config {
-	return config
+func Load(path string) (*Config, error) {
+	cfg := &Config{}
+	if err := utils.ReadYAML(path, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }

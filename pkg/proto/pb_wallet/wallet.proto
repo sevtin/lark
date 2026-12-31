@@ -1,128 +1,511 @@
-syntax ="proto3";
-import "pb_enum/enum.proto";
+syntax = "proto3";
 package pb_wallet;
-option go_package = "./pb_wallet;pb_wallet";
+option go_package = "lark/pkg/proto/pb_wallet;pb_wallet";
+import "pkg/proto/dto_wallet/wallet.proto";
 
-
-enum PAY_CHANNEL
-{
-  UNKNOWN_PAY_CHANNEL = 0;
-  ALIPAY = 1; // 支付宝支付
-  WECHAT_PAY = 2; // 微信支付
-  GOOGLE_PAY = 3; // Google 支付
+// WalletService 对外业务，身份由HTTP接入层显式注入。
+service WalletService {
+  rpc Detail(DetailReq) returns (DetailResp);
+  rpc Security(SecurityReq) returns (SecurityResp);
+  rpc SetPayPassword(SetPayPasswordReq) returns (SetPayPasswordResp);
+  rpc ChangePayPassword(ChangePayPasswordReq) returns (ChangePayPasswordResp);
+  rpc Recharge(RechargeReq) returns (RechargeResp);
+  rpc Withdraw(WithdrawReq) returns (WithdrawResp);
+  rpc Transfer(TransferReq) returns (TransferResp);
+  rpc ReceiveTransfer(ReceiveTransferReq) returns (ReceiveTransferResp);
+  rpc ReturnTransfer(ReturnTransferReq) returns (ReturnTransferResp);
+  rpc TransferDetail(TransferDetailReq) returns (TransferDetailResp);
+  rpc Result(ResultReq) returns (ResultResp);
+  rpc FlowList(FlowListReq) returns (FlowListResp);
+  rpc TransferList(TransferListReq) returns (TransferListResp);
+  rpc RechargeList(RechargeListReq) returns (RechargeListResp);
+  rpc WithdrawalList(WithdrawalListReq) returns (WithdrawalListResp);
 }
 
-enum TRADER_IDENTITY
-{
-    PAYER = 0; // 付款者
-    PAYEE = 1; // 收款者
+// WalletMaintenanceService 仅供scheduler持凭证调用，不注册HTTP路由。
+service WalletMaintenanceService {
+  rpc ProcessTransferReturn(ProcessTransferReturnReq) returns (ProcessTransferReturnResp);
 }
-//查询余额
-message GetBalancesReq {
+
+// WalletDetailData 业务数据。
+message WalletDetailData {
+  // 本人货币钱包
+  dto_wallet.WalletView wallet = 1;
+  // 是否设置支付密码
+  bool has_pay_password = 2;
+  // 当前是否允许充值
+  bool can_recharge = 3;
+  // 未设置时提示设置
+  bool require_pay_password_setup = 4;
+}
+
+// MutationData 业务数据。
+message MutationData {
+  // 1:COMMITTED，0:UNKNOWN，不代表业务已终结
+  uint32 request_state = 1;
+  // 原业务ID
+  uint64 biz_id = 2;
+  // 业务当前状态
+  uint32 status = 3;
+  // 实际金额，分
+  // json: string
+  uint64 amount = 4;
+  // 转账结果，非转账时为空
+  dto_wallet.TransferView transfer = 5;
+}
+
+// FlowListData 业务数据。
+message FlowListData {
+  // 本人流水
+  repeated dto_wallet.FlowView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// TransferListData 业务数据。
+message TransferListData {
+  // 本人收发转账
+  repeated dto_wallet.TransferView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// RechargeListData 业务数据。
+message RechargeListData {
+  // 本人充值记录
+  repeated dto_wallet.RechargeView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// WithdrawalListData 业务数据。
+message WithdrawalListData {
+  // 本人测试提现
+  repeated dto_wallet.WithdrawalView items = 1;
+  // 下一页时间
+  uint64 next_ts = 2;
+  // 下一页ID
+  uint64 next_id = 3;
+  // 是否有更多
+  bool has_more = 4;
+}
+
+// ReturnResultData 业务数据。
+message ReturnResultData {
+  // 1:已退回 2:已结算无需处理 3:尚未到期/未到重试时间 4:锁竞争
+  uint32 outcome = 1;
+}
+
+// DetailReq 请求参数。
+message DetailReq {
+  // 可信用户UID
+  // gateway: true
   int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
 }
 
-message GetBalancesResp {
+// DetailResp 业务数据。
+message DetailResp {
+  // 结果码，0成功
   int32 code = 1;
+  // 业务结果说明
   string msg = 2;
-  repeated WalletBalance balances = 3;
+  // 业务数据
+  WalletDetailData data = 3;
 }
 
-message WalletBalance {
-  int64 account_id = 1;
-  pb_enum.WALLET_TYPE wallet_type = 2;
-  int64 balances = 3;
-}
-
-//兑换
-message ExchangeReq {
+// SecurityReq 请求参数。
+message SecurityReq {
+  // 可信用户UID
+  // gateway: true
   int64 uid = 1;
-  pb_enum.WALLET_TYPE from = 2;
-  pb_enum.WALLET_TYPE to = 3;
-  int64 amount = 4; // from的数量
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
 }
 
-message ExchangeResp {
+// SecurityResp 业务数据。
+message SecurityResp {
+  // 结果码，0成功
   int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  WalletDetailData data = 3;
+}
+
+// SetPayPasswordReq 请求参数。
+message SetPayPasswordReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 6位数字支付密码，不记录日志
+  // binding: required,len=6,numeric
+  string pay_password = 3;
+}
+
+// SetPayPasswordResp 业务数据。
+message SetPayPasswordResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
   string msg = 2;
 }
 
-//转账
-message TransferReq {
-  int64 from_uid = 1; // 源交易者UID
-  int64 to_uid = 2; // 目标交易者UID
-  int64 from_wid = 3; // 源交钱包ID
-  int64 to_wid = 4; // 目标交钱包ID
-  string to_account = 5; // 目标账户
-  int32 account_type = 6; // 目标账户类型
-  int64 amount = 7; // 金额
-  int32 trans_type = 8; // 交易类型 1:转账支出 2:转账收入 3:兑换支出 4:兑换收入 5:交易支付 6:交易收款 7:提现
+// ChangePayPasswordReq 请求参数。
+message ChangePayPasswordReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 旧支付密码
+  // binding: required,len=6,numeric
+  string old_pay_password = 3;
+  // 6位数字支付密码，不记录日志
+  // binding: required,len=6,numeric
+  string pay_password = 4;
 }
 
-message TransferResp {
+// ChangePayPasswordResp 业务数据。
+message ChangePayPasswordResp {
+  // 结果码，0成功
   int32 code = 1;
+  // 业务结果说明
   string msg = 2;
 }
 
-//充值
+// RechargeReq 请求参数。
 message RechargeReq {
+  // 可信用户UID
+  // gateway: true
   int64 uid = 1;
-  pb_enum.WALLET_TYPE wallet_type = 2;
-  int64 amount = 3; // 金额
-  PAY_CHANNEL pay_channel = 4;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+  // 金额，最小货币单位分
+  // binding: required,gte=1
+  // json: string
+  uint64 amount = 4;
 }
 
+// RechargeResp 业务数据。
 message RechargeResp {
+  // 结果码，0成功
   int32 code = 1;
+  // 业务结果说明
   string msg = 2;
-  string order_str = 3;
+  // 业务数据
+  MutationData data = 3;
 }
 
+// WithdrawReq 请求参数。
 message WithdrawReq {
-  int64 bank_card_id = 1; // 银行卡id
-  int64 amount = 2; // 金额
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+  // 金额，最小货币单位分
+  // binding: required,gte=1
+  // json: string
+  uint64 amount = 4;
+  // 6位数字支付密码，不记录日志
+  // binding: required,len=6,numeric
+  string pay_password = 5;
 }
 
+// WithdrawResp 业务数据。
 message WithdrawResp {
+  // 结果码，0成功
   int32 code = 1;
+  // 业务结果说明
   string msg = 2;
+  // 业务数据
+  MutationData data = 3;
 }
 
-//message PayOrder {
-//  string app_auth_token = 1;
-//  string subject = 2;
-//  string buyer_id = 3;
-//
-//  WALLET_TYPE wallet_type = 1;
-//  string trade_no = 2; // 订单id
-//  int64 amount = 3; // 金额
-//  string partnerid = 4; // 商家id
-//  string prepayid = 5; //
-//  string noncestr = 6; // 随机编码
-//  int64 timestamp = 7; // 后台生成的时间戳
-//  string sign = 8; // 签名
-//  string notify_url = 9;//回调URL
-//}
-
-message AccountInfo {
-  int64 wallet_id = 1; // 钱包唯一ID
-  pb_enum.WALLET_TYPE wallet_type = 2; // 钱包类型
-  int64 uid = 3; // 用户UID
-  int64 balance = 4; // 可用余额(balance+frozen_amount=总额)(分)
-  int64 frozen_amount = 5; // 冻结金额(分)
-  pb_enum.WALLET_STATUS status = 6; // 钱包状态
+// TransferReq 请求参数。
+message TransferReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+  // 目标会话ID
+  // binding: required,gt=0
+  uint64 conv_id = 4;
+  // 会话类型，1私聊或2群聊
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 5;
+  // 金额，最小货币单位分
+  // binding: required,gte=1
+  // json: string
+  uint64 amount = 6;
+  // 转账备注
+  // binding: max=255
+  string remark = 8;
+  // 6位数字支付密码，不记录日志
+  // binding: required,len=6,numeric
+  string pay_password = 9;
+  // 群转账的指定收款人；私聊由服务端推导，传入时必须匹配。
+  uint64 receiver_uid = 10;
 }
 
-message WalletInfo {
-  int64 wallet_id = 1; // 钱包唯一ID
-  pb_enum.WALLET_TYPE wallet_type = 2; // 钱包类型
-  int64 uid = 3; // 用户UID
+// TransferResp 业务数据。
+message TransferResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  MutationData data = 3;
 }
 
-service Wallet {
-  rpc GetBalances(GetBalancesReq) returns(GetBalancesResp);
-  rpc Exchange(ExchangeReq) returns(ExchangeResp);
-  rpc Transfer(TransferReq) returns(TransferResp);
-  rpc Recharge(RechargeReq) returns(RechargeResp);
-  rpc Withdraw(WithdrawReq) returns(WithdrawResp);
+// ReceiveTransferReq 请求参数。
+message ReceiveTransferReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 目标转账ID
+  // binding: required,gt=0
+  uint64 transfer_id = 3;
+}
+
+// ReceiveTransferResp 业务数据。
+message ReceiveTransferResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  MutationData data = 3;
+}
+
+// ReturnTransferReq 请求参数。
+message ReturnTransferReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 目标转账ID
+  // binding: required,gt=0
+  uint64 transfer_id = 3;
+}
+
+// ReturnTransferResp 业务数据。
+message ReturnTransferResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  MutationData data = 3;
+}
+
+// TransferDetailReq 请求参数。
+message TransferDetailReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 目标转账ID
+  // binding: required,gt=0
+  uint64 transfer_id = 3;
+}
+
+// TransferDetailResp 业务数据。
+message TransferDetailResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  dto_wallet.TransferView data = 3;
+}
+
+// ResultReq 请求参数。
+message ResultReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 小写规范UUID，重试必须复用
+  // binding: required,len=36
+  string request_id = 3;
+  // 1充值 2提现 3转账
+  // binding: required,oneof=1 2 3
+  uint32 operation = 4;
+}
+
+// ResultResp 业务数据。
+message ResultResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  MutationData data = 3;
+}
+
+// FlowListReq 请求参数。
+message FlowListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// FlowListResp 业务数据。
+message FlowListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  FlowListData data = 3;
+}
+
+// TransferListReq 请求参数。
+message TransferListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// TransferListResp 业务数据。
+message TransferListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  TransferListData data = 3;
+}
+
+// RechargeListReq 请求参数。
+message RechargeListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// RechargeListResp 业务数据。
+message RechargeListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  RechargeListData data = 3;
+}
+
+// WithdrawalListReq 请求参数。
+message WithdrawalListReq {
+  // 可信用户UID
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID
+  // gateway: true
+  int64 session_id = 2;
+  // 排他时间游标，毫秒
+  uint64 before_ts = 3;
+  // 排他ID游标
+  uint64 before_id = 4;
+  // 页容量，默认20，最大100
+  // binding: omitempty,gte=1,lte=100
+  uint32 limit = 5;
+}
+
+// WithdrawalListResp 业务数据。
+message WithdrawalListResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  WithdrawalListData data = 3;
+}
+
+// ProcessTransferReturnReq 请求参数。
+message ProcessTransferReturnReq {
+  // 内部系统候选ID，不代表已获退款授权
+  uint64 transfer_id = 1;
+}
+
+// ProcessTransferReturnResp 业务数据。
+message ProcessTransferReturnResp {
+  // 结果码，0成功
+  int32 code = 1;
+  // 业务结果说明
+  string msg = 2;
+  // 业务数据
+  ReturnResultData data = 3;
 }

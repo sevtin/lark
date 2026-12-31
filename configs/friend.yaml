@@ -1,0 +1,51 @@
+name: friend
+instance_id: friend-1
+ip: 127.0.0.1
+port: 6804
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: chat
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 50
+  # 保留高峰连接，连续空闲一分钟后回收。
+  max_idle_conns: 50
+  max_idle_time: 60000
+  log_level: 1
+
+node: 4
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+grpc:
+  user:
+    service_name: user
+    timeout: 5s
+
+producer:
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_MSG
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""

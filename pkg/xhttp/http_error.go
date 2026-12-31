@@ -6,7 +6,9 @@ const (
 	ERROR_HTTP_PLATFORM_DOESNOT_EXIST           = "缺少平台信息"
 	ERROR_HTTP_SESSION_ID_DOESNOT_EXIST         = "会话ID缺失"
 	ERROR_HTTP_READ_SESSION_ID_FAILED           = "读取会话ID失败"
+	ERROR_HTTP_READ_TOKEN_FAILED                = "读取Token失败"
 	ERROR_HTTP_TOKEN_EXPIRES                    = "Token 已过期"
+	ERROR_HTTP_USER_INFO_DECODE_FAILED          = "用户信息解析失败"
 	ERROR_HTTP_GITHUB_TOKEN_EXPIRES             = "Github Token 已过期，请重新登录"
 	ERROR_HTTP_ACCOUNT_KICKED_OUT               = "您的账号已在其他地方登录，请重新登录"
 	ERROR_HTTP_REQ_DESERIALIZE_FAILED           = "请求参数反序列化失败"
@@ -23,4 +25,5 @@ const (
 	ERROR_HTTP_PAGINATION_LIMIT_EXCEEDED        = "超出分页限制"
 	ERROR_HTTP_ALIPAY_NOTIFY_VERIFY_SIGN_FAILED = "Alipay通知验签失败"
 	ERROR_HTTP_TOO_MANY_REQUESTS                = "当前IP请求过于频繁，请一分钟后重试"
+	ERROR_HTTP_TOKEN_ERR                        = "无效的会话令牌"
 )

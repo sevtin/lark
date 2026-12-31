@@ -2,6 +2,8 @@ package utils
 
 import "testing"
 
-func TestGetFuncName(t *testing.T) {
-	FuncName()
+func TestCallerName(t *testing.T) {
+	if got := CallerName(); got != "TestCallerName" {
+		t.Fatal(got)
+	}
 }

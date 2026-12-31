@@ -1,8 +1,10 @@
 package xhttp
 
 import (
-	"github.com/gin-gonic/gin"
 	"net/http"
+
+	"github.com/bytedance/sonic"
+	"github.com/gin-gonic/gin"
 )
 
 type Result struct {
@@ -17,13 +19,13 @@ type Resp struct {
 
 func Success(ctx *gin.Context, data ...interface{}) {
 	if len(data) == 0 || data[0] == nil {
-		ctx.JSON(http.StatusOK, gin.H{
+		WriteJSON(ctx, http.StatusOK, gin.H{
 			"code": 0,
 			"msg":  "success",
 		})
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{
+	WriteJSON(ctx, http.StatusOK, gin.H{
 		"code": 0,
 		"msg":  "success",
 		"data": data[0],
@@ -31,7 +33,7 @@ func Success(ctx *gin.Context, data ...interface{}) {
 }
 
 func Error(ctx *gin.Context, code int32, err string) {
-	ctx.JSON(http.StatusOK, gin.H{
+	WriteJSON(ctx, http.StatusOK, gin.H{
 		"code": code,
 		"msg":  err,
 	})
@@ -40,4 +42,22 @@ func Error(ctx *gin.Context, code int32, err string) {
 func (r *Resp) SetResult(code int32, msg string) {
 	r.Code = code
 	r.Msg = msg
+}
+
+func AbortWithError(ctx *gin.Context, code int32, err string) {
+	ctx.Abort()
+	WriteJSON(ctx, http.StatusOK, gin.H{
+		"code": code,
+		"msg":  err,
+	})
+}
+
+// WriteJSON serializes API output with Sonic regardless of Gin build tags.
+func WriteJSON(ctx *gin.Context, status int, value any) {
+	data, err := sonic.Marshal(value)
+	if err != nil {
+		ctx.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+	ctx.Data(status, "application/json; charset=utf-8", data)
 }

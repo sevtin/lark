@@ -1,0 +1,68 @@
+node: 6
+name: msg
+instance_id: msg-1
+ip: 127.0.0.1
+port: 6801
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+producer:
+  max_message_bytes: 3145728
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_MSG
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: message
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 50
+  max_idle_conns: 30
+  log_level: 1
+
+grpc:
+  user:
+    service_name: user
+    timeout: 5s
+  friend:
+    service_name: friend
+    timeout: 5s
+  group:
+    service_name: group
+    timeout: 5s
+
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_MSG_FORWARD_TASK]
+  group_id: msg-batch-forward
+  kafka_version: 4.0.0
+  offsets_initial: -2
+  return_errors: true
+  sasl:
+    enable: false
+    user: ""
+    password: ""

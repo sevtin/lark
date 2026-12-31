@@ -1,0 +1,63 @@
+name: group
+instance_id: group-1
+ip: 127.0.0.1
+port: 6803
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: chat
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 50
+  max_idle_conns: 30
+  log_level: 1
+
+node: 3
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+
+
+producer:
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_GROUP_MEMBER
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_GROUP_MEMBER]
+  group_id: group_member
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+  offsets_initial: -2
+
+grpc:
+  user:
+    service_name: user
+    timeout: 5s
+  history:
+    service_name: history
+    timeout: 5s

@@ -1,106 +1,64 @@
-Lark是一个开源的Golang IM服务端项目，具有高性能和可扩展等特性。采用微服务架构设计，支持集群和水平扩展，能够满足高并发业务需求，并实现了万人群消息的秒达。
+# LARK
 
-<img src="assets/images/lark-logo.png" height="119" width="309"/>
+LARK 是面向大规模社交关系与群聊的即时通讯系统，包含 Go 服务端和 Vue 3 Web 客户端。HTTP 承载业务命令与查询，WebSocket 承载在线下行。
 
-### 技术选型及开发环境
-| 序号 | 技术                   | 说明            | 官网                                         |
-|------|------------------------|------------------|----------------------------------------------|
-| 1    | Go                     | 开发语言          | https://go.dev/                              |
-| 2    | Lua                    | Redis Lua 脚本    | http://www.lua.org/                          |
-| 3    | Mysql                  | 关系型数据库       | https://www.mysql.com/                       |
-| 4    | MongoDB                | NoSql数据库      | https://www.mongodb.com                      |
-| 5    | Elasticsearch          | 搜索和分析引擎     | https://www.elastic.co/cn/elasticsearch/     |
-| 6    | Redis                  | KV 数据库         | https://redis.io/                            |
-| 7    | Kafka                  | 消息中间件         | https://kafka.apache.org/                    |
-| 8    | RabbitMQ               | 消息中间件         | https://www.rabbitmq.com/                    |
-| 9    | ZooKeeper              | 分布式协调服务      | https://zookeeper.apache.org/                |
-| 10   | Docker                 | 应用容器引擎        | https://www.docker.com                       |
-| 11   | MinIO                  | 对象存储           | https://min.io/                              |
-| 12   | Nginx                  | Web/反向代理       | https://www.nginx.com/                       |
-| 13   | JWT                    | JWT登录支持        | https://github.com/golang-jwt/jwt           |
-| 14   | Validator              | 验证框架           | https://github.com/go-playground/validator   |
-| 15   | Jaeger                 | 链路追踪           | https://www.jaegertracing.io                 |
-| 16   | Prometheus             | 系统监控和报警系统   | https://prometheus.io/                       |
-| 17   | Grafana                | 指标数据的可视化展现 | https://grafana.com/                         |
-| 18   | ETCD                   | 服务发现           | https://etcd.io/                             |
-| 19   | Kibana                 | 数据分析和可视化平台 | https://www.elastic.co/cn/kibana/            |
-| 20   | Logstash               | 数据收集引擎         | https://www.elastic.co/cn/logstash/          |
-| 21   | Filebeat               | 日志采集器           | https://www.elastic.co/cn/beats/filebeat     |
-| 22   | Flink                  | 通用数据处理平台      | https://flink.apache.org/                    |
-| 23   | ShardingSphere-Proxy   | 数据库中间件         | https://shardingsphere.apache.org/           |
-| 24   | Mycat                  | 数据库中间件【已弃用】 | http://mycatone.top/                         |
-| 25   | Gin                    | Web 框架           | https://github.com/gin-gonic/gin             |
-| 26   | gRpc                   | 远程过程调用系统      | https://pkg.go.dev/google.golang.org/grpc    |
-| 27   | GORM                   | ORM                | https://gorm.io/                             |
+## 核心能力
 
+- **10 万好友开发数据**：游标分页与增量同步支撑大规模关系、会话列表；IndexedDB 保存同步进度。
+- **30 万人大群**：已支持单群最多 30 万成员；普通群消息共享写入，不按成员数复制消息或逐人更新会话。
+- **批量转发**：压缩目标列表、异步处理，单任务最多 10 万个目标会话。
+- **可靠消息链路**：Kafka 解耦处理，消息与 outbox 同事务写入，幂等回执区分受理和落库。
+- **断线恢复**：消息序号与变化水位驱动增量同步，重连后校准跨端状态。
 
+## 架构设计
 
-![](assets/images/lark-architecture-diagram.png)
+![LARK 系统架构图](images/architecture.png)
 
+会话域与消息域分别维护变化索引，通过有界分页和内部 RPC 组合读模型。
 
-### 单机版运行步骤
+**规模边界**：新建群默认上限 **30 万人**，已有群可由群主将人数上限调整至 30 万。10 万好友与 10 万转发目标分别是开发数据规模和接口上限。
 
-```
-Step 1
-下载单机版分支代码（注:该分支代码已停止维护）
-git clone -b standalone git@github.com:sevtin/lark.git
+主要代码位于 `apps/`（服务端应用）、`domain/`（数据访问）、`pkg/`（公共组件与协议）、`chatly/`（Web 客户端）和 `configs/`（应用配置）。协议与接口说明见[接口文档](apps/interfaces/readme.md)，Web 交互说明见 [Chatly Web](chatly/readme.md)。
 
-Step 2
-创建日志文件目录,并设置权限
-/var/log/lark
+## 客户端预览
 
-Step 3
-创建docker容器数据卷目录
-/Volumes/data/lark
+![Chatly Web 聊天界面](images/chatly-preview.png)
 
-Step 4
-修改host文件
-lark/configs/docker/host.txt
+## 项目启动方式
 
-Step 5
-执行容器启动脚本
-./lark/build/run/docker-up.sh
+以下步骤适用于仓库现有的**本机开发环境**。需要 Docker、Python 3、Go 1.26.5；启动 Web 客户端还需要 Node.js 22.12+ 和 npm。初始化脚本依赖本机已有的 `chatly02-redis-1`、`chatly02-etcd-1`、`chatly02-kafka-1` 容器；MySQL 由本仓库的 Compose 配置单独启动。请先启动 Docker，并确认这些依赖容器存在。依赖地址及配置要求见[本机开发环境](scripts/dev/readme.md)。
 
-Step 6
-http://127.0.0.1:9001/identity/account/new-account
-Minio Create Service Account
-Access Key: SEv0QKlwqQ36M1eV
-Secret Key: sZVZR1RD8Pcy73NANvk6vbMmoDsGSSOk
+在仓库根目录初始化依赖、下载 Go 模块并构建服务端应用：
 
-Create Buckets And Change Access Policy
-["documents","photos","videos"]
-Access Policy: Public
-
-mkdir -p /private/tmp/lark/photos
-
-upload files to photos
-./lark/assets/images/avatar/06b73ea9-0c61-4ea6-b3e5-f89d89d53add.jpeg
-./lark/assets/images/avatar/6b546cc7-5e4a-4d31-8017-1e5853f88a1c.jpeg
-./lark/assets/images/avatar/b11883ba-f3d7-4164-a593-700c177c37c8.jpeg
-
-update CONST_AVATAR_SMALL/CONST_AVATAR_MEDIUM/CONST_AVATAR_LARGE/SYSTEM_ACCOUNT_AVATAR_CONTACT_INVITE
-
-Step 7
-通过Apache Flink同步数据到Elasticsearch
-
-Step 8
-执行build脚本
-./lark/scripts/build.sh
-
-Step 9
-执行项目启动脚本
-./lark/build/run/run_all.sh
-
+```sh
+sh scripts/dev/init.sh
 ```
 
-### 支持作者
-维护这个项目需要花费大量的时间和精力来保持其更新和改进。如果你愿意支持我们，你的捐款将帮助我们继续保持项目的活跃性。
-<center>
-<img src="assets/images/WeChatPay.jpg" alt="WeChatPay" width="30%"/>
-<img src="assets/images/Alipay.jpg" alt="Alipay" width="30%"/>
-</center>
+启动服务并检查状态：
 
-### 基于Lark项目编写的加密币交易所
-https://eipistar.dpdns.org/
+```sh
+python3 scripts/dev/services.py start
+python3 scripts/dev/services.py status
+curl -f http://127.0.0.1:8080/healthz
+```
 
-https://github.com/sevtin/coinex
+HTTP API 默认监听 `127.0.0.1:8080`，WebSocket 网关监听 `127.0.0.1:8082/ws`，OSS 公开文件服务监听 `127.0.0.1:8083`。服务配置位于 `configs/*.yaml`。修改 Go 代码后，可运行 `python3 scripts/dev/services.py build` 重新构建，再停止并启动服务。
+
+启动 Web 客户端：
+
+```sh
+cd chatly
+npm ci
+npm run dev
+```
+
+浏览器访问 `http://127.0.0.1:5173`。开发服务器会将 API 和 WebSocket 请求转发到本机服务端。首次启动的开发数据库会导入测试账号；账号及验证码说明见 [Chatly Web 启动文档](chatly/readme.md)。
+
+返回仓库根目录后停止服务端应用：
+
+```sh
+cd ..
+python3 scripts/dev/services.py stop
+```
+
+该命令保留 Docker 依赖和数据库数据。更多服务启停、日志与验证命令见[本机开发环境](scripts/dev/readme.md)。

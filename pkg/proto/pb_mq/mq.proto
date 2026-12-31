@@ -1,12 +1,99 @@
-syntax ="proto3";
-import "pb_enum/enum.proto";
-import "pb_msg/msg.proto";
-
+syntax = "proto3";
 package pb_mq;
 option go_package = "lark/pkg/proto/pb_mq;pb_mq";
+import "pkg/proto/pb_msg/msg_body.proto";
 
-message InboxMessage {
-  pb_enum.TOPIC topic = 1;
-  pb_enum.SUB_TOPIC sub_topic = 2;
-  bytes body = 3;
+// msg与msg_store链路共用此结构，分区键为msg.conv_id。
+message MQMessage {
+  // 消息唯一标识，用于消费幂等控制；重试保持不变。
+  string msg_id = 1;
+  // 排除的用户ID列表；为空时不排除。
+  repeated int64 excluded_uids = 2;
+  // 非空时仅向指定用户发送；relay按原接收范围取交集并排除excluded_uids，写回有效目标。
+  // 接收人明确的单聊缺省时由relay补入好友双方UID，再应用排除规则。
+  // CHAT_RELAY中非空时以此名单投递，不携带MQRelay.member_bitmap和member_ver；为空时使用成员bitmap。
+  repeated int64 target_uids = 3;
+  // 普通发送为实际消息；操作命令及结果使用OperationTipMsg正文。
+  pb_msg.Message msg = 4;
+  // msg校验时的会话成员版本；msg_store经outbox原样传递，relay据此刷新群成员。
+  uint64 member_ver = 5;
+  // 用户命令的数据代次，经Kafka传递到最终执行端。
+  string expected_server_epoch = 6;
+}
+
+// CHAT_RELAY投递：message.target_uids非空时使用目标名单，否则使用成员bitmap及其版本。
+message MQRelay {
+  // 消息数据；具体承载语义由所属外层协议定义。
+  MQMessage message = 1;
+  // message.target_uids为空时携带的成员UID roaring64标准二进制编码，由gateway匹配本机连接。
+  // message.target_uids非空时不传，gateway优先使用目标名单并忽略此字段；两种路径均排除excluded_uids及UID 0。
+  bytes member_bitmap = 2;
+  // member_bitmap对应的实际会话成员版本，可高于MQMessage.member_ver。
+  // 与member_bitmap一同携带；message.target_uids非空时不传（默认为0），MQMessage.member_ver保持原始值。
+  uint64 member_ver = 3;
+}
+
+// 批量转发的共享身份与源引用，不包含单目标会话和单条消息幂等号。
+// 任务与写入批次共用；具体目标及任务UUID由各自信封承载。
+message BatchForwardContent {
+  // 可信转发人UID。
+  int64 uid = 1;
+  // 当前登录会话ID。
+  int64 session_id = 2;
+  // 已完成源权限校验的普通消息快照，按客户端定位顺序排列。
+  repeated pb_msg.Message messages = 3;
+  // 合并转发卡片标题。
+  string title = 4;
+  // 受理时核对的数据代次，写入时再次检查。
+  string expected_server_epoch = 5;
+  // 转发方式。
+  pb_msg.ForwardMode mode = 6;
+}
+
+// CHAT_MSG_FORWARD_TASK的任务；一个任务在消费者内按500个目标逐批执行。
+// 不保存额外数据库或Redis进度，消费重试会重新遍历，子消息UUID保持稳定。
+message MQBatchForwardTask {
+  // 可信身份及已完成源权限校验的共享转发内容。
+  BatchForwardContent forward = 1;
+  // 目标分组JSON的gzip原始字节，不再Base64包装。
+  bytes targets_gzip = 2;
+  // 任务UUID；由客户端请求UUID提供。
+  string request_uuid = 3;
+  // 同一次MQ任务重投复用的完成事件ID。
+  uint64 event_id = 4;
+}
+
+// msg校验后的批量写入快照，不展开群成员，不重复保存每个目标的源引用。
+message BatchForwardTarget {
+  // 已授权的目标会话ID。
+  uint64 conv_id = 1;
+  // 已核对的真实会话类型。
+  uint32 conv_type = 2;
+  // 入队时的成员版本下限。
+  uint64 member_ver = 3;
+  // 私聊接收人；收藏为本人，群和频道为0。
+  uint64 receiver_uid = 4;
+  // 目标会话的发送者显示名称快照。
+  string sender_name = 5;
+  // 发送者头像快照。
+  string sender_avatar = 6;
+}
+// CHAT_MSG_BATCH_FORWARD：同任务使用uid:request_uuid分区键，顺序发布。
+message MQBatchForwardBatch {
+  // 可信操作者及共享转发正文。
+  BatchForwardContent forward = 1;
+  // 任务UUID。
+  string request_uuid = 2;
+  // 本批已获授权目标，最多500个；允许空批用于承载最后标记。
+  repeated BatchForwardTarget targets = 3;
+  // 最后一批标记；仅处理完本批后发布完成事件。
+  bool last_batch = 4;
+  // 同一次任务完成事件的稳定身份。
+  uint64 event_id = 5;
+  // 任务去重后目标总数，不表示成功数量。
+  uint32 target_count = 6;
+  // 从0开始的批次序号，用于诊断。
+  uint32 batch_index = 7;
+  // 逐条转发时源消息在任务中的位置，从0开始；用于稳定子消息UUID。
+  uint32 source_index = 8;
 }

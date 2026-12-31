@@ -1,0 +1,76 @@
+syntax = "proto3";
+package pb_mq;
+option go_package = "lark/pkg/proto/pb_mq;pb_mq";
+import "pkg/proto/pb_msg/msg.proto";
+import "pkg/proto/pb_msg/msg_body.proto";
+// 进程内解析结果，不作为Kafka外层。
+message MsgCommand {
+  oneof operation {
+    // 发送消息命令。
+    pb_msg.SendReq send = 1;
+    // 推进已读水位命令。
+    pb_msg.MarkReadReq mark_read = 2;
+    // 撤回消息命令。
+    pb_msg.RecallReq recall = 3;
+    // 编辑消息命令。
+    pb_msg.UpdateReq update = 4;
+    // 个人删除消息命令。
+    pb_msg.DeleteReq delete = 5;
+    // 置顶消息命令。
+    pb_msg.PinReq pin = 6;
+    // 取消置顶命令。
+    pb_msg.UnpinReq unpin = 7;
+    // 合并转发命令。
+    pb_msg.ForwardReq forward = 8;
+  }
+  // msg校验后的会话与发送者快照，映射到MQMessage.msg。
+  uint32 conv_type = 9;
+  // 发送者昵称快照，由msg完成校验后写入。
+  string sender_name = 10;
+  // 可信私聊对端UID；用于发送、转发路由和已读回执，收藏消息为本人，群聊/频道为0。
+  uint64 receiver_uid = 11;
+  // 会话成员版本，成员增量与缓存更新的比较依据。
+  uint64 member_ver = 12;
+  // 仅由可信关系事件解码设置，发送者为系统，不计未读。
+  bool system_tip = 13;
+  // 发送时头像快照。
+  string sender_avatar = 14;
+  // msg查询并校验的合并转发源消息快照，复用普通Message协议。
+  repeated pb_msg.Message forward_messages = 15;
+}
+// 事务outbox持久化的消息操作结果元数据，不承载正文或客户端事件。
+// 正文由派发器回查后交给msgwire组装；客户端事件使用独立pb_event协议。
+message MsgNotification {
+  // 全局事件ID，作为通知的幂等标识，重试保持不变。
+  uint64 event_id = 1;
+  // 会话ID，关联conversation.conv_id。
+  uint64 conv_id = 2;
+  // 会话事件序号，用于客户端按版本合并。
+  uint64 event_seq = 3;
+  // 操作生效位置；mark_read为实际已读水位，其余为目标或新消息SEQ。
+  uint64 msg_seq = 4;
+  // 个人通知接收人UID；0:公开会话事件，大于0时仅投递本人。
+  int64 uid = 5;
+  // 消息操作类型，复用MsgOperation；只允许八个消息命令，不接受关系事件类型。
+  pb_msg.MsgOperation operation = 6;
+  // 客户端请求幂等号；重试沿用原值。
+  string request_uuid = 7;
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 8;
+  // 业务结果说明。
+  string msg = 9;
+  // 服务端雪花消息ID。
+  uint64 srv_msg_id = 10;
+  // 本次操作的用户UID。
+  int64 actor_uid = 11;
+  // 消息可见范围；0:有权查看的会话成员 1:指定用户白名单。
+  uint32 visibility_scope = 12;
+  // 指定可见用户UID白名单。
+  repeated uint64 visible_uids = 13;
+  // 操作所引用的原消息SEQ；0:无引用。
+  uint64 ref_seq = 14;
+  // 保留入队时成员版本，outbox重试不变。
+  uint64 member_ver = 15;
+  // 批量转发排除的发送者；普通通知为空。
+  repeated int64 excluded_uids = 16;
+}

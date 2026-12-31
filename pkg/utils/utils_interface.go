@@ -1,9 +1,9 @@
 package utils
 
 import (
-	json2 "encoding/json"
-	"errors"
-	jsoniter "github.com/json-iterator/go"
+	"encoding/json"
+	"fmt"
+	"math"
 	"strconv"
 )
 
@@ -15,148 +15,155 @@ func ToString(value interface{}) string {
 	if value == nil {
 		return key
 	}
-	switch value.(type) {
+	switch v := value.(type) {
 	case string:
-		key = value.(string)
+		key = v
 	case float64:
-		ft := value.(float64)
-		key = strconv.FormatFloat(ft, 'f', -1, 64)
+		key = strconv.FormatFloat(v, 'f', -1, 64)
 	case float32:
-		ft := value.(float32)
-		key = strconv.FormatFloat(float64(ft), 'f', -1, 64)
+		key = strconv.FormatFloat(float64(v), 'f', -1, 32)
 	case int:
-		it := value.(int)
-		key = strconv.Itoa(it)
+		key = strconv.Itoa(v)
 	case uint:
-		it := value.(uint)
-		key = strconv.Itoa(int(it))
+		key = strconv.FormatUint(uint64(v), 10)
 	case int8:
-		it := value.(int8)
-		key = strconv.Itoa(int(it))
+		key = strconv.Itoa(int(v))
 	case uint8:
-		it := value.(uint8)
-		key = strconv.Itoa(int(it))
+		key = strconv.FormatUint(uint64(v), 10)
 	case int16:
-		it := value.(int16)
-		key = strconv.Itoa(int(it))
+		key = strconv.Itoa(int(v))
 	case uint16:
-		it := value.(uint16)
-		key = strconv.Itoa(int(it))
+		key = strconv.FormatUint(uint64(v), 10)
 	case int32:
-		it := value.(int32)
-		key = strconv.Itoa(int(it))
+		key = strconv.Itoa(int(v))
 	case uint32:
-		it := value.(uint32)
-		key = strconv.Itoa(int(it))
+		key = strconv.FormatUint(uint64(v), 10)
 	case int64:
-		it := value.(int64)
-		key = strconv.FormatInt(it, 10)
+		key = strconv.FormatInt(v, 10)
 	case uint64:
-		it := value.(uint64)
-		key = strconv.FormatUint(it, 10)
+		key = strconv.FormatUint(v, 10)
 	case []byte:
-		key = string(value.([]byte))
+		key = string(v)
 	default:
-		newValue, _ := json.Marshal(value)
-		key = string(newValue)
+		key, _ = JSONEncodeString(value)
 	}
 	return key
 }
 
-func ToInt(value interface{}) (int, error) {
-	switch value.(type) {
-	case int:
-		return value.(int), nil
-	case float64:
-		return int(value.(float64)), nil
-	case string:
-		return strconv.Atoi(value.(string))
-	}
-	return 0, errors.New("value error")
+func ToInt(value any) (int, error) {
+	result, err := toSignedInteger(value, strconv.IntSize)
+	return int(result), err
 }
 
-func ToInt64(value interface{}) (int64, error) {
-	switch value.(type) {
-	case int:
-		return int64(value.(int)), nil
-	case int32:
-		return int64(value.(int32)), nil
-	case int64:
-		return value.(int64), nil
-	case float64:
-		return int64(value.(float64)), nil
-	case float32:
-		return int64(value.(float32)), nil
-	case string:
-		return StrToInt64(value.(string)), nil
-	case jsoniter.Number:
-		return value.(jsoniter.Number).Int64()
-	case json2.Number:
-		return value.(json2.Number).Int64()
-	}
-	return 0, errors.New("value error")
+func ToInt64(value any) (int64, error) {
+	return toSignedInteger(value, 64)
 }
 
-func ToInt32(value interface{}) (int32, error) {
-	switch value.(type) {
+func ToInt32(value any) (int32, error) {
+	result, err := toSignedInteger(value, 32)
+	return int32(result), err
+}
+
+// toSignedInteger preserves truncation of finite floats but rejects overflow.
+func toSignedInteger(value any, bits int) (int64, error) {
+	var result int64
+	switch v := value.(type) {
 	case int:
-		return int32(value.(int)), nil
+		result = int64(v)
+	case int8:
+		result = int64(v)
+	case int16:
+		result = int64(v)
 	case int32:
-		return value.(int32), nil
+		result = int64(v)
 	case int64:
-		return int32(value.(int64)), nil
-	case float64:
-		return int32(value.(float64)), nil
-	case float32:
-		return int32(value.(float32)), nil
-	case string:
-		val, err := strconv.ParseInt(value.(string), 10, 32)
-		if err != nil {
-			return 0, err
+		result = v
+	case uint:
+		return toSignedInteger(uint64(v), bits)
+	case uint8:
+		return toSignedInteger(uint64(v), bits)
+	case uint16:
+		return toSignedInteger(uint64(v), bits)
+	case uint32:
+		return toSignedInteger(uint64(v), bits)
+	case uint64:
+		if v > math.MaxInt64 {
+			return 0, fmt.Errorf("value %v overflows int%d", v, bits)
 		}
-		return int32(val), nil
-	}
-	return 0, errors.New("value error")
-}
-
-func ToFloat(value interface{}) (float64, error) {
-	switch value.(type) {
+		result = int64(v)
+	case float32:
+		return toSignedInteger(float64(v), bits)
 	case float64:
-		return value.(float64), nil
-	case int:
-		return float64(value.(int)), nil
+		truncated := math.Trunc(v)
+		limit := math.Exp2(float64(bits - 1))
+		if math.IsNaN(v) || truncated < -limit || truncated >= limit {
+			return 0, fmt.Errorf("value %v overflows int%d", v, bits)
+		}
+		return int64(truncated), nil
 	case string:
-		return strconv.ParseFloat(value.(string), 64)
+		return strconv.ParseInt(v, 10, bits)
+	case json.Number:
+		return strconv.ParseInt(v.String(), 10, bits)
+	default:
+		return 0, fmt.Errorf("cannot convert %T to int%d", value, bits)
 	}
-	return 0, errors.New("value error")
+	minimum := int64(-1) << (bits - 1)
+	if result < minimum || result > ^minimum {
+		return 0, fmt.Errorf("value %v overflows int%d", value, bits)
+	}
+	return result, nil
 }
 
-func TryToInt(value interface{}) int {
-	if value == nil {
+func ToFloat64(value any) (float64, error) {
+	switch v := value.(type) {
+	case float64:
+		return v, nil
+	case float32:
+		return float64(v), nil
+	case int:
+		return float64(v), nil
+	case int8:
+		return float64(v), nil
+	case int16:
+		return float64(v), nil
+	case int32:
+		return float64(v), nil
+	case int64:
+		return float64(v), nil
+	case uint:
+		return float64(v), nil
+	case uint8:
+		return float64(v), nil
+	case uint16:
+		return float64(v), nil
+	case uint32:
+		return float64(v), nil
+	case uint64:
+		return float64(v), nil
+	case string:
+		return strconv.ParseFloat(v, 64)
+	case json.Number:
+		return v.Float64()
+	default:
+		return 0, fmt.Errorf("cannot convert %T to float64", value)
+	}
+}
+
+// TryToInt returns zero for invalid, overflowing, or fractional values.
+func TryToInt(value any) int {
+	switch v := value.(type) {
+	case float64:
+		if math.Trunc(v) != v {
+			return 0
+		}
+	case float32:
+		if math.Trunc(float64(v)) != float64(v) {
+			return 0
+		}
+	}
+	result, err := ToInt(value)
+	if err != nil {
 		return 0
 	}
-	switch value.(type) {
-	case int:
-		return value.(int)
-	case int32:
-		return int(value.(int32))
-	case int64:
-		return int(value.(int64))
-	case float64:
-		fValue := value.(float64)
-		iValue := int(fValue)
-		if float64(iValue) == fValue {
-			return iValue
-		}
-	case float32:
-		fValue := value.(float32)
-		iValue := int(fValue)
-		if float32(iValue) == fValue {
-			return iValue
-		}
-	case string:
-		iValue, _ := strconv.Atoi(value.(string))
-		return iValue
-	}
-	return 0
+	return result
 }

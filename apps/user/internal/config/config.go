@@ -1,51 +1,42 @@
 package config
 
 import (
-	"flag"
-	"github.com/spf13/cast"
-	"lark/pkg/common/xlog"
-	"lark/pkg/common/xsnowflake"
 	"lark/pkg/conf"
 	"lark/pkg/utils"
 )
 
+type AppConfig struct {
+	ResourceURL string `yaml:"resource_url"`
+	APIURL      string `yaml:"api_url"`
+}
+
 type Config struct {
-	Name          string              `yaml:"name"`
-	ServerID      int                 `yaml:"server_id"`
-	Log           string              `yaml:"log"`
-	GrpcServer    *conf.Grpc          `yaml:"grpc_server"`
-	Etcd          *conf.Etcd          `yaml:"etcd"`
-	Mysql         *conf.Mysql         `yaml:"mysql"`
-	Redis         *conf.Redis         `yaml:"redis"`
-	Elasticsearch *conf.Elasticsearch `yaml:"elasticsearch"`
+	AppConfig     AppConfig      `yaml:"app_config"`
+	Name          string         `yaml:"name"`
+	InstanceID    string         `yaml:"instance_id"`
+	Node          int            `yaml:"node"`
+	IP            string         `yaml:"ip"`
+	Port          int            `yaml:"port"`
+	Namespace     string         `yaml:"namespace"`
+	ServiceSecret string         `yaml:"service_secret"`
+	Mysql         conf.Mysql     `yaml:"mysql"`
+	Redis         conf.Redis     `yaml:"redis"`
+	Etcd          conf.Etcd      `yaml:"etcd"`
+	Token         conf.UserToken `yaml:"token"`
+	WsToken       conf.WsToken   `yaml:"ws_token"`
+	Code          Code           `yaml:"code"`
+}
+type Code struct {
+	Mode            string `yaml:"mode"`
+	DevelopmentCode string `yaml:"development_code"`
+	Endpoint        string `yaml:"endpoint"`
+	Secret          string `yaml:"secret"`
 }
 
-var (
-	config = new(Config)
-)
-
-var (
-	confFile = flag.String("cfg", "./configs/user.yaml", "config file")
-	serverId = flag.Int("sid", 1, "server id")
-	grpcPort = flag.Int("gp", 7500, "grpc server port")
-)
-
-func init() {
-	flag.Parse()
-	utils.YamlToStruct(*confFile, config)
-
-	config.ServerID = *serverId
-	config.GrpcServer.ServerID = config.ServerID
-	config.GrpcServer.Port = *grpcPort
-
-	xsnowflake.NewSnowflake(config.ServerID)
-	xlog.Shared(config.Log, config.Name+cast.ToString(config.ServerID))
-}
-
-func NewConfig() *Config {
-	return config
-}
-
-func GetConfig() *Config {
-	return config
+func Load(path string) (*Config, error) {
+	cfg := &Config{}
+	if err := utils.ReadYAML(path, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }

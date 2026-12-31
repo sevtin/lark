@@ -1,0 +1,28 @@
+package config
+
+import (
+	"lark/pkg/conf"
+	"lark/pkg/utils"
+)
+
+type Config struct {
+	Name          string    `yaml:"name"`
+	InstanceID    string    `yaml:"instance_id"`
+	IP            string    `yaml:"ip"`
+	Port          int       `yaml:"port"`
+	HTTPIP        string    `yaml:"http_ip"`
+	HTTPPort      int       `yaml:"http_port"`
+	Namespace     string    `yaml:"namespace"`
+	ServiceSecret string    `yaml:"service_secret"`
+	Etcd          conf.Etcd `yaml:"etcd"`
+	StorageDir    string    `yaml:"storage_dir"`
+	PublicBaseURL string    `yaml:"public_base_url"`
+}
+
+func Load(path string) (*Config, error) {
+	cfg := new(Config)
+	if err := utils.ReadYAML(path, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}

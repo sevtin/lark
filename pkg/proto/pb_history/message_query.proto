@@ -1,0 +1,174 @@
+syntax = "proto3";
+package pb_history;
+option go_package = "lark/pkg/proto/pb_history;pb_history";
+import "pkg/proto/dto_msg/msg.proto";
+import "pkg/proto/dto_group/group.proto";
+import "pkg/proto/pb_msg/msg_body.proto";
+
+// 内部消息读模型；仅供持有内部调用凭证的服务使用，不注册HTTP路由。
+// 调用方负责实时会话归属及历史边界；本服务不回调会话/群服务。
+service MessageQueryService {
+  rpc MessageCountBases(MessageCountBasesReq) returns (MessageCountBasesResp);
+  rpc MessageSources(MessageSourcesReq) returns (MessageSourcesResp);
+  rpc MessageMetadataBatch(MessageMetadataBatchReq) returns (MessageMetadataBatchResp);
+  rpc MessageMetadata(MessageMetadataReq) returns (MessageMetadataResp);
+  rpc MessageBodies(MessageBodiesReq) returns (MessageBodiesResp);
+  rpc MessageHead(MessageHeadReq) returns (MessageHeadResp);
+  rpc MessageSyncPosition(MessageSyncPositionReq) returns (MessageSyncPositionResp);
+  rpc MessageSyncChanges(MessageSyncChangesReq) returns (MessageSyncChangesResp);
+}
+message MessageSourcesReq {
+  // 0仅用于可信内部调用方读取公共活动源；正数同时读取该用户个人状态。
+  int64 uid = 1;
+  // 会话ID集合，最多500个；调用方负责实时归属校验。
+  repeated uint64 conv_ids = 2;
+  // 仅返回epoch、消息及事件水位、已读位置和个人操作版本；保留共享总数和个人存储基线，但省略公共撤回折算与摘要，不可据此计算未读；不授予权限。
+  bool versions_only = 3;
+}
+message MessageSourcesData {
+  // 消息库当前代次，用于识别源数据重置。
+  string epoch = 1;
+  // 各会话共享的已提交水位与公共计数。
+  repeated dto_msg.CommitPosition heads = 2;
+  // 当前用户的已读位置、个人版本及计数基线；uid为0时不返回。
+  repeated dto_msg.ReadPosition reads = 3;
+  // 公共及当前用户的摘要指针；versions_only为true时不返回。
+  repeated dto_msg.SummaryPointer pointers = 4;
+}
+message MessageSourcesResp {
+  int32 code = 1;
+  string msg = 2;
+  MessageSourcesData data = 3;
+}
+// seqs非空时按指定位置读取，否则在(lower,high]范围内按before倒序分页，最多500条。
+message MessageMetadataReq {
+  int64 uid = 1;
+  uint64 conv_id = 2;
+  uint32 conv_type = 3;
+  // 指定消息SEQ，最多500个；非空时忽略扫描游标和上下界，由调用方筛选边界。
+  repeated uint64 seqs = 4;
+  // 倒序扫描的排他游标；0表示从high开始。
+  uint64 before = 5;
+  // 倒序扫描包含的已提交消息上界。
+  uint64 high = 6;
+  // 排他历史下界；倒序扫描不读取该位置及之前的消息。
+  uint64 lower = 7;
+}
+message MessageMetadataData {
+  // 候选元数据；尚未按当前用户的删除记录、名单和历史边界完成过滤。
+  repeated dto_msg.ListMessage items = 1;
+  // 当前用户已删除的位置，包含候选及其关联原消息。
+  repeated uint64 deleted_seqs = 2;
+  // 当前用户在需要名单校验的候选中的可见及计数资格。
+  repeated dto_msg.ListAudience audiences = 3;
+}
+message MessageMetadataResp {
+  int32 code = 1;
+  string msg = 2;
+  MessageMetadataData data = 3;
+}
+message MessageBodiesReq {
+  // 明确的消息位置，最多500项；同一请求中会话ID不得重复。
+  repeated dto_msg.MessagePosition positions = 1;
+  // 可信查看者 UID，私聊仅接收人可见发送时的名称。
+  int64 uid = 2;
+}
+message MessageBodiesResp {
+  int32 code = 1;
+  string msg = 2;
+  // 与请求位置匹配的消息正文预览；允许为空。
+  repeated pb_msg.MessagePreview data = 3;
+}
+message MessageHeadReq {
+  uint64 conv_id = 1;
+}
+message MessageHeadData {
+  // 已提交消息水位，对应message_commit_head.msg_seq；0表示尚无已提交消息。
+  uint64 msg_seq = 1;
+}
+message MessageHeadResp {
+  int32 code = 1;
+  string msg = 2;
+  MessageHeadData data = 3;
+}
+message MessageSyncPositionReq {}
+message MessageSyncPositionResp {
+  int32 code = 1;
+  string msg = 2;
+  dto_group.ConversationSyncPosition data = 3;
+}
+// 固定水位与排他游标，最多读取500个候选。
+message MessageSyncChangesReq {
+  // 可信用户UID；候选包括公共变化与该用户的个人变化。
+  int64 uid = 1;
+  // 本轮同步的排他起始版本。
+  uint64 after = 2;
+  // 本轮固定的包含上界，续页保持不变。
+  uint64 through = 3;
+  // 续页排他游标的版本，与conv_id、owner构成排序位置。
+  uint64 revision = 4;
+  // 续页游标的会话ID。
+  uint64 conv_id = 5;
+  // 续页游标的候选所属UID；0表示公共变化，对应变化记录的uid。
+  uint64 owner = 6;
+  // 本页候选上限，1至500；空页按调用方固定水位判断结束。
+  uint32 limit = 7;
+}
+message MessageSyncChangesResp {
+  int32 code = 1;
+  string msg = 2;
+  // 固定水位内的变化候选；空列表表示本次没有候选。
+  repeated dto_group.ConversationSyncChange data = 3;
+}
+
+// 仅历史边界超过已读位置时批量取有效成员基线。结果顺序对应请求。
+message MessageCountBoundary {
+  uint64 conv_id = 1;
+  uint64 lower = 2;
+  uint64 high = 3;
+  int64 total_msg_count = 4;
+}
+message MessageCountBasesReq {
+  int64 uid = 1;
+  repeated MessageCountBoundary boundaries = 2;
+}
+message MessageCountBasesResp {
+  int32 code = 1;
+  string msg = 2;
+  // 与boundaries逐项对应的成员存储基线，可为负数。
+  repeated int64 data = 3;
+}
+
+// 有界批量预览候选；调用方负责实时归属和各会话历史边界。
+message MessageMetadataTarget {
+  // 会话ID，同一请求中不得重复。
+  uint64 conv_id = 1;
+  // 会话类型，1私聊、2群、3频道。
+  uint32 conv_type = 2;
+  // 明确的摘要候选位置；所有会话合计最多500个位置。
+  repeated uint64 seqs = 3;
+  // 排他历史下界。
+  uint64 lower = 4;
+  // 包含的已提交消息上界。
+  uint64 high = 5;
+}
+message MessageMetadataBatchReq {
+  // 当前可信用户UID。
+  int64 uid = 1;
+  // 最多500个会话，候选总量同样最多500。
+  repeated MessageMetadataTarget targets = 2;
+}
+message MessageMetadataEntry {
+  // 会话ID，隔离不同会话的相同SEQ。
+  uint64 conv_id = 1;
+  // 元数据及当前用户的删除、名单；顺序与targets一致，空结果仍保留。
+  MessageMetadataData data = 2;
+}
+message MessageMetadataBatchResp {
+  // 结果码，0表示成功。
+  int32 code = 1;
+  // 结果说明。
+  string msg = 2;
+  // 与targets逐项对应的会话结果，保留没有候选的空项。
+  repeated MessageMetadataEntry data = 3;
+}

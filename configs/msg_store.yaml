@@ -1,0 +1,46 @@
+node: 5
+mysql:
+  address: 127.0.0.1:3306
+  username: swallow
+  password: swallow
+  db: message
+  replicas: []
+  charset: utf8mb4
+  max_open_conns: 50
+  max_idle_conns: 30
+  log_level: 1
+producer:
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_MSG_STORE
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_MSG, CHAT_MSG_BATCH_FORWARD, CHAT_MSG_FUNDING]
+  group_id: msg_store
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+  offsets_initial: -2
+  assignor: range
+  auto_commit_interval: 1s
+  return_errors: true
+
+redis:
+  address: [127.0.0.1:6379]
+  username: ""
+  password: ""
+  single: true
+  db: 0
+  prefix: "sw:"
+  # 连接、读取、写入超时，使用 Go duration 格式。
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s

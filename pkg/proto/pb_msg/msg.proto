@@ -1,224 +1,345 @@
 syntax = "proto3";
-import "pb_enum/enum.proto";
-import "pb_invite/invite.proto";
-import "pb_chat/chat.proto";
-import "pb_chat_member/chat_member.proto";
 package pb_msg;
 option go_package = "lark/pkg/proto/pb_msg;pb_msg";
+import "pkg/proto/pb_msg/msg_body.proto";
 
-message Packet {
-  pb_enum.TOPIC topic = 1;
-  pb_enum.SUB_TOPIC sub_topic = 2;
-  pb_enum.MESSAGE_TYPE msg_type = 3; // 消消息类型(srv消息才有)
-  int64 msg_id = 4; // 消息ID(cli消息才有)
-  bytes data = 5;
+service MsgService {
+  rpc Send(SendReq) returns (SendResp);
+  rpc MarkRead(MarkReadReq) returns (MarkReadResp);
+  rpc Recall(RecallReq) returns (RecallResp);
+  rpc Update(UpdateReq) returns (UpdateResp);
+  rpc Delete(DeleteReq) returns (DeleteResp);
+  rpc Pin(PinReq) returns (PinResp);
+  rpc Unpin(UnpinReq) returns (UnpinResp);
+  rpc Forward(ForwardReq) returns (ForwardResp);
+  rpc BatchForward(BatchForwardReq) returns (BatchForwardResp);
 }
 
-message MessageResp {
+message SendReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 客户端消息UUID，跨设备重试保持不变。
+  // binding: required,uuid
+  string cli_msg_id = 4;
+  // 消息正文类型，决定对应的结构化body格式。
+  // binding: required,min=1,max=10
+  MsgType msg_type = 5;
+  // 与消息类型对应的结构化JSON正文。
+  // binding: required,max=262144
+  string body = 6;
+  // 本会话线程根消息SEQ；0:无。
+  uint64 root_seq = 7;
+  // 本会话回复目标SEQ；0:无，引用须重新鉴权。
+  uint64 reply_seq = 8;
+  // 客户端发送时间，Unix毫秒，不作为排序或授权依据。
+  uint64 sent_ts = 9;
+  // 仅群聊支持的可见成员UID白名单；私聊双方统一可见，禁止设置。
+  // binding: max=500,unique,dive,gt=0
+  repeated uint64 visible_uids = 10;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 11;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 12;
+}
+message SendResp {
+  // 结果码；0:成功，非0:具体业务错误。
   int32 code = 1;
+  // 业务结果说明。
   string msg = 2;
-  int64 msg_id = 3; // 消息ID
-  bool is_srv = 4; // true:sender_id false:cli_msg_id
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message CliChatMessage {
-  // @inject_tag: validate:"required,gt=0"
-  int64 cli_msg_id = 1; // 客户端消息号
-  // @inject_tag: validate:"required,gt=0"
-  int64 sender_id = 2; // 发送者uid 【无需传】
-  // @inject_tag: validate:"required,gte=0"
-  pb_enum.PLATFORM_TYPE sender_platform = 3; // 发送者平台 【无需传】
-  // @inject_tag: validate:"required,gt=0"
-  int64 chat_id = 4; // 会话ID
-  // @inject_tag: validate:"required,gt=0"
-  pb_enum.MSG_TYPE msg_type = 5; // 消息类型
-  bytes body = 6; // 消息本体
-  // @inject_tag: validate:"required,gt=0"
-  int64 sent_ts = 7; // 客户端本地发送时间
+message MarkReadReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 本人已读消息水位SEQ，只允许向前推进。
+  // binding: required,gt=0
+  uint64 read_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 6;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 7;
 }
-
-message SrvChatMessage {
-  int64 srv_msg_id = 1; // 服务端消息号
-  int64 cli_msg_id = 2; // 客户端消息号
-  int64 sender_id = 3; // 发送者uid
-  pb_enum.PLATFORM_TYPE sender_platform = 4; // 发送者平台
-  string sender_name = 5; // 发送者姓名
-  string sender_avatar = 6; // 发送者头像
-  int64 chat_id = 7; // 会话ID
-  pb_enum.CHAT_TYPE chat_type = 8; // 会话类型
-  int64 seq_id = 9; // 消息唯一ID
-  pb_enum.MSG_FROM msg_from = 10; // 消息来源
-  pb_enum.MSG_TYPE msg_type = 11; // 消息类型
-  bytes body = 12; // 消息本体
-  int32 status = 13; // 消息状态
-  int64 sent_ts = 14; // 客户端本地发送时间
-  int64 srv_ts = 15; // 服务端接收消息的时间
-  int64 assoc_id = 16; // 关联ID
-}
-
-message ReadReceipt {
-  int64 uid = 1; // 用户ID
-  int64 chat_id = 2; // 会话ID
-  int64 seq_id = 3; // 消息唯一ID
-}
-
-message ChatSeq {
-  int64 chat_id = 1; // 会话ID
-  int64 seq_id = 2; // 消息唯一ID
-  int64 srv_ts = 3; // 服务端接收消息的时间
-  int64 sender_id = 4; // 发送者uid
-  pb_enum.MSG_FROM msg_from = 10; // 消息来源
-}
-
-message Image {
-  // @inject_tag: validate:"required,min=32,max=50"
-  string image_key = 1;
-}
-
-message File {
-  // @inject_tag: validate:"required,min=32,max=50"
-  string file_key = 1;
-  // @inject_tag: validate:"required"
-  string file_name = 2;
-}
-
-message Audio {
-  // @inject_tag: validate:"required,min=32,max=50"
-  string file_key = 1;
-  // @inject_tag: validate:"gt=500"
-  int32 duration = 2;
-}
-
-message Media {
-  // @inject_tag: validate:"required,min=32,max=50"
-  string file_key = 1;
-  // @inject_tag: validate:"required,min=32,max=50"
-  string image_key = 2;
-  // @inject_tag: validate:"required"
-  string file_name = 3;
-  // @inject_tag: validate:"gt=500"
-  int32 duration = 4;
-}
-
-message GiveRedEnvelope {
-  // @inject_tag: validate:"required,gt=0"
-  int64 env_id = 1; // 红包ID
-  // @inject_tag: validate:"required,gt=0"
-  pb_enum.RED_ENVELOPE_TYPE env_type = 2; // 红包类型 1-均分红包 2-碰运气红包
-  // @inject_tag: validate:"required,gt=0"
-  pb_enum.RECEIVER_TYPE receiver_type = 3; // 接收者类型 1-私聊对方 2-群聊所有人 3-群聊指定人
-  // @inject_tag: validate:"required"
-  string trade_no = 4; // 交易编号
-  // @inject_tag: validate:"required,gt=0"
-  int64 sender_uid = 5; // 发红包用户ID
-  // @inject_tag: validate:"required,gt=0"
-  int64 total = 6; // 红包总金额(分)
-  // @inject_tag: validate:"required,gt=0"
-  int32 quantity = 7; // 红包数量
-  // @inject_tag: validate:"required"
-  string message = 8; // 祝福语
-  repeated int64 receiver_uids = 9; // 接收者ID
-  // @inject_tag: validate:"required,gt=0"
-  int64 expired_ts = 10; // 红包过期时间
-}
-
-message ReceiveRedEnvelope {
-  // @inject_tag: validate:"required,gt=0"
-  int64 env_id = 1; // 红包ID
-  // @inject_tag: validate:"required,gt=0"
-  int64 receiver_uid = 2; // 领取人UID
-  // @inject_tag: validate:"required"
-  string receiver_nickname = 3; // 领取人nickname
-  // @inject_tag: validate:"required,gt=0"
-  int64 receive_ts = 4; // 领取时间
-  // @inject_tag: validate:"required,gt=0"
-  int64 receive_amount = 5; // 领取金额
-  // @inject_tag: validate:"required,gt=0"
-  int64 sender_uid = 6; // 派发红包人UID
-  // @inject_tag: validate:"required"
-  string sender_nickname = 7;// 派发人nickname
-}
-
-message RedEnvelope {
-  int64 env_id = 1; // 红包ID
-  pb_enum.RED_ENVELOPE_TYPE env_type = 2; // 红包类型 1-均分红包 2-碰运气红包
-  pb_enum.RECEIVER_TYPE receiver_type = 3; // 接收者类型 1-私聊对方 2-群聊所有人 3-群聊指定人
-  string trade_no = 4; // 交易编号
-  int64 sender_uid = 5; // 发红包用户ID
-  int32 total = 6; // 红包总金额(分)
-  int32 quantity = 7; // 红包数量
-  int32 message = 8; // 祝福语
-  int64 expired_ts = 9; // 过期时间
-}
-
-message Sticker {
-  // @inject_tag: validate:"required,min=32,max=50"
-  string file_key = 1;
-}
-
-message SendChatMessageReq {
-  pb_enum.TOPIC topic = 1;
-  pb_enum.SUB_TOPIC sub_topic = 2;
-  CliChatMessage msg = 3;
-}
-
-message SendChatMessageResp {
+message MarkReadResp {
+  // 结果码；0:成功，非0:具体业务错误。
   int32 code = 1;
+  // 业务结果说明。
   string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message MessageOperationReq {
-  pb_enum.TOPIC topic = 1;
-  pb_enum.SUB_TOPIC sub_topic = 2;
-  MessageOperation operation = 3;
+message RecallReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 会话内消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 6;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 7;
 }
-
-message MessageOperation {
-  int64 sender_id = 1; // 【无需传】
-  pb_enum.PLATFORM_TYPE platform = 2; // 无需传】
-  int64 chat_id = 3;
-  int64 seq_id = 4;
-  int64 srv_msg_id = 5;
-  pb_enum.MSG_OPERATION opn = 6;
-  pb_enum.CHAT_TYPE chat_type = 7; // 会话类型
-}
-
-message MessageOperationResp {
+message RecallResp {
+  // 结果码；0:成功，非0:具体业务错误。
   int32 code = 1;
+  // 业务结果说明。
   string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message ChatInvite {
-  int64 invite_id = 1; // 邀请ID
-  int64 created_ts = 2; // 邀请时间
-  int64 invitee_uid = 3; // 被邀请人 UID
-  pb_enum.CHAT_TYPE chat_type = 4; // ChatType
-  string invitation_msg = 5; // 邀请消息
-  pb_invite.InitiatorInfo initiator_info = 6; // 发起人信息
-  pb_chat.ChatInfo chat_info = 7; // 群信息
+message UpdateReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 会话内消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 与消息类型对应的结构化JSON正文。
+  // binding: required,max=262144
+  string body = 6;
+  // 客户端期望的消息版本；不匹配时拒绝编辑。
+  // binding: required,gt=0
+  uint64 expected_change_seq = 7;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 8;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 9;
+}
+message UpdateResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message Contact {
-  int64 chat_id = 1;
-  pb_enum.CHAT_TYPE chat_type = 2;
-  int64 uid = 3;
-  string alias = 4;
-  string member_avatar = 5;
-  int32 role_id = 6;
+message DeleteReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 会话内消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 6;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 7;
+}
+message DeleteResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message JoinedGroupChatMessage {
-  pb_chat_member.ChatMemberBasicInfo inviter = 1; // 邀请人
-  pb_chat_member.ChatMemberBasicInfo invitee = 2; // 被邀请人
+message PinReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 会话内消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 6;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 7;
+}
+message PinResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-message Register {
-  int64 uid = 1; // 用户ID
-  int32 platform = 2; // 平台
-  string token = 3; // token
+message UnpinReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 会话内消息SEQ。
+  // binding: required,gt=0
+  uint64 msg_seq = 4;
+  // 客户端请求幂等号；重试沿用原值。
+  // binding: required,uuid
+  string request_uuid = 5;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 6;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 7;
+}
+message UnpinResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
 }
 
-service Message {
-  rpc SendChatMessage(SendChatMessageReq) returns(SendChatMessageResp);
-  rpc MessageOperation(MessageOperationReq) returns(MessageOperationResp);
+message ForwardReq {
+  // 发起操作的可信用户UID，由接入层传入。
+  // gateway: true
+  int64 uid = 1;
+  // 当前登录会话ID，由网关注入。
+  // gateway: true
+  int64 session_id = 2;
+  // 会话ID，关联conversation.conv_id。
+  // binding: required,gt=0
+  uint64 conv_id = 3;
+  // 客户端消息UUID，跨设备重试保持不变。
+  // binding: required,uuid
+  string cli_msg_id = 4;
+  // 合并转发的有序原消息引用，每项须校验源会话权限。
+  // binding: required,min=1,max=100,dive
+  repeated ForwardItem items = 5;
+  // 合并转发卡片标题。
+  // binding: max=128
+  string title = 6;
+  // 会话类型用于选择friend/group，目标服务校验真实类型。
+  // binding: required,oneof=1 2 3
+  uint32 conv_type = 7;
+  // 客户端核对的数据代次，执行端也必须检查。
+  // binding: required
+  string expected_server_epoch = 8;
+}
+message ForwardResp {
+  // 结果码；0:成功，非0:具体业务错误。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // 当前接口的结果数据。
+  AcceptedData data = 3;
+}
+
+// Kafka确认接收，不代表落库或送达；幂等号用于关联最终结果。
+message AcceptedData {
+  // 客户端请求幂等号；重试沿用原值。
+  string request_uuid = 1;
+  // Kafka是否已确认接收；不代表消息落库或客户端送达。
+  bool accepted = 2;
+}
+
+// 批量转发支持逐条和合并两种方式；目标列表为gzip压缩JSON的Base64。
+message BatchForwardReq {
+  // 可信用户UID，由HTTP接入层注入。
+  // gateway: true
+  int64 uid = 1;
+  // 可信登录会话ID。
+  // gateway: true
+  int64 session_id = 2;
+  // 整个任务的幂等UUID。
+  // binding: required,uuid
+  string request_uuid = 3;
+  // 数据代次，受理和执行时均校验。
+  // binding: required
+  string expected_server_epoch = 4;
+  // gzip压缩的目标分组JSON，再经标准Base64编码；最多100000个目标。
+  // binding: required,max=2796204
+  string targets_gzip = 5;
+  // 有序源消息引用；逐条模式按此顺序生成独立消息，合并模式生成一张卡片。
+  // binding: required,min=1,max=100,dive
+  repeated ForwardItem items = 6;
+  // 合并转发标题。
+  // binding: max=128
+  string title = 7;
+  // 转发方式，必须显式选择逐条或合并。
+  // binding: required,oneof=1 2
+  ForwardMode mode = 8;
+}
+message BatchForwardResp {
+  // 业务结果码。
+  int32 code = 1;
+  // 业务结果说明。
+  string msg = 2;
+  // MQ任务受理结果，不表示目标消息落库。
+  BatchForwardData data = 3;
+}
+message BatchForwardData {
+  // 客户端请求UUID，与message_request_receipt.request_uuid语义一致。
+  string request_uuid = 1;
+  // Kafka已确认任务，不代表目标消息已落库。
+  bool accepted = 2;
+  // 去重后的目标会话数。
+  uint32 target_count = 3;
 }

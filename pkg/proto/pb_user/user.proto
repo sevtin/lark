@@ -1,168 +1,391 @@
-syntax ="proto3";
-import "pb_enum/enum.proto";
-import "pb_avatar/avatar.proto";
-import "pb_kv/kv.proto";
+syntax = "proto3";
 package pb_user;
 option go_package = "lark/pkg/proto/pb_user;pb_user";
 
-message UserInfoReq {
+import "pkg/proto/dto_user/user.proto";
+
+service UserService {
+  // 公开启动配置，不需要登录。
+  rpc AppConfig(AppConfigReq) returns (AppConfigResp);
+  rpc SignUp(SignUpReq) returns (SignUpResp);
+  rpc SignIn(SignInReq) returns (SignInResp);
+  rpc SendCode(SendCodeReq) returns (SendCodeResp);
+  rpc ResetPassword(ResetPasswordReq) returns (ResetPasswordResp);
+  rpc RefreshToken(RefreshTokenReq) returns (RefreshTokenResp);
+  rpc SignOut(SignOutReq) returns (SignOutResp);
+  rpc UpdatePassword(UpdatePasswordReq) returns (UpdatePasswordResp);
+  rpc Delete(DeleteReq) returns (DeleteResp);
+  rpc Update(UpdateReq) returns (UpdateResp);
+  // 仅供 msg 获取发送者头像、昵称，无 HTTP 路由。
+  rpc SenderDisplay(SenderDisplayReq) returns (SenderDisplayResp);
+  // 仅供内部服务批量确认有效账户，不暴露HTTP路由或用户资料。
+  rpc Exists(ExistsReq) returns (ExistsResp);
+  rpc Detail(DetailReq) returns (DetailResp);
+  rpc Search(SearchReq) returns (SearchResp);
+  rpc Config(ConfigReq) returns (ConfigResp);
+  rpc UpdateConfig(UpdateConfigReq) returns (UpdateConfigResp);
+  rpc DeviceList(DeviceListReq) returns (DeviceListResp);
+  rpc RemoveDevice(RemoveDeviceReq) returns (RemoveDeviceResp);
+  rpc IssueWsToken(IssueWsTokenReq) returns (IssueWsTokenResp);
+}
+
+message AppConfigReq {}
+
+message AppConfigData {
+  // 资源读取前缀，客户端在其后拼接资源 ID。
+  string resource_url = 1;
+  // HTTP API 根地址，客户端在其后拼接 open 或 api 路由。
+  string api_url = 2;
+}
+
+message AppConfigResp {
+  int32 code = 1;
+  string msg = 2;
+  AppConfigData data = 3;
+}
+
+message SignUpReq {
+  // binding: required,countrycode
+  string country_code = 1;
+  // binding: required,phone
+  string phone = 2;
+  // binding: required,len=6,numeric
+  string code = 3;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string password = 4;
+  // binding: required,max=40,ascii
+  string device_id = 5;
+  // binding: required,min=1,max=5
+  uint32 platform = 6;
+  // binding: max=64
+  string nickname = 7;
+  // binding: max=128
+  string device_name = 8;
+  // binding: max=32
+  string app_ver = 9;
+  // gateway: true
+  string client_ip = 10;
+}
+
+message SignInReq {
+  // binding: omitempty,countrycode
+  string country_code = 1;
+  // binding: omitempty,phone
+  string phone = 2;
+  // binding: omitempty,min=5,max=32,accountid
+  string account_id = 3;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string password = 4;
+  // binding: required,max=64,ascii
+  string device_id = 5;
+  // binding: required,min=1,max=5
+  uint32 platform = 6;
+  // binding: max=128
+  string device_name = 7;
+  // binding: max=32
+  string app_ver = 8;
+  // gateway: true
+  string client_ip = 9;
+}
+
+message SendCodeReq {
+  // binding: required,countrycode
+  string country_code = 1;
+  // binding: required,phone
+  string phone = 2;
+  // binding: required,oneof=sign_up reset_password
+  string purpose = 3;
+  // gateway: true
+  string client_ip = 4;
+}
+
+message ResetPasswordReq {
+  // binding: required,countrycode
+  string country_code = 1;
+  // binding: required,phone
+  string phone = 2;
+  // binding: required,len=6,numeric
+  string code = 3;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string password = 4;
+}
+
+message RefreshTokenReq {
+  // binding: required,max=128
+  string refresh_token = 1;
+}
+
+message SignOutReq {
+  // gateway: true
+  int64 uid = 1;
+  // gateway: true
+  int64 session_id = 2;
+}
+
+message UpdatePasswordReq {
+  // gateway: true
+  int64 uid = 1;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string old_password = 2;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string password = 3;
+}
+
+message DeleteReq {
+  // gateway: true
+  int64 uid = 1;
+  // 客户端对原始密码计算的32位小写MD5，不再次散列。
+  // binding: required,len=32,hexadecimal,lowercase
+  string password = 2;
+}
+
+// 可选更新字段生成 Go 指针：nil 不更新；非 nil 按传入值更新，包括零值。
+message UpdateReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: omitempty,min=5,max=32,accountid
+  optional string account_id = 2;
+  // binding: omitempty,max=64
+  optional string nickname = 3;
+  // binding: omitempty,max=255
+  optional string bio = 4;
+  // binding: omitempty,max=32
+  optional string first_name = 5;
+  // binding: omitempty,max=32
+  optional string last_name = 6;
+  // binding: omitempty,max=2
+  optional uint32 gender = 7;
+  // binding: omitempty,birthdate
+  optional string birth_date = 8;
+  // binding: omitempty,min=0
+  optional int32 city_id = 9;
+  // binding: omitempty,max=64,timezone
+  optional string timezone = 10;
+  // binding: omitempty,max=160
+  optional string avatar_small = 11;
+  // binding: omitempty,max=160
+  optional string avatar_medium = 12;
+  // binding: omitempty,max=160
+  optional string avatar_large = 13;
+}
+
+message DetailReq {
+  // gateway: true
+  int64 uid = 1;
+  // 只允许省略或等于可信UID，其他用户一律拒绝。
+  // binding: omitempty,min=1
+  int64 target_uid = 2;
+}
+
+message SearchReq {
+  // gateway: true
+  int64 uid = 1;
+  // binding: omitempty,countrycode
+  string country_code = 2;
+  // binding: omitempty,phone
+  string phone = 3;
+  // binding: omitempty,min=5,max=32,accountid
+  string account_id = 4;
+}
+
+message ConfigReq {
+  // gateway: true
   int64 uid = 1;
 }
 
-message UserInfoResp {
-  int32 code = 1;
-  string msg = 2;
-  UserInfo user_info = 3;
-}
-
-message UserInfo {
-  int64 uid = 1; // uid
-  string lark_id = 2; // 账户ID
-  int32 status = 3; // 用户状态
-  string nickname = 4; // 昵称
-  string firstname = 5; // firstname
-  string lastname = 6; // lastname
-  int32 gender = 7; // 性别
-  int64 birth_ts = 8; // 生日
-  string mobile = 9; // 手机号
-  int64 city_id = 10; // 城市ID
-  AvatarInfo avatar = 11; // 头像
-}
-
-message GetUserListReq {
-  repeated int64 uid_list = 1;
-}
-
-message GetUserListResp {
-  int32 code = 1;
-  string msg = 2;
-  repeated UserInfo list = 3;
-}
-
-message GetBasicUserInfoReq {
-  int64 uid = 1; // uid
-}
-
-message GetBasicUserInfoResp {
-  int32 code = 1;
-  string msg = 2;
-  BasicUserInfo user_info = 3;
-}
-
-//聊天中用到的用户信息
-message BasicUserInfo {
-  int64 uid = 1; // uid
-  string lark_id = 2; // 账户ID
-  string nickname = 3; // 昵称
-  int32 gender = 4; // 性别
-  int64 birth_ts = 5; // 生日
-  int64 city_id = 6; // 城市id
-  string avatar = 7; // 头像
-}
-
-message OauthUserInfo {
-  int64 uid = 1; // uid
-  string openid = 2; // openid
-  string nickname = 3; // 昵称
-  string access_token = 4; // access_token
-  string avatar_url = 5; // 头像
-}
-
-message UserSrvInfo {
-  int64 uid = 1; // uid
-  string nickname = 2; // 昵称
-  string avatar = 3; // 头像
-}
-
-message GetBasicUserInfoListReq {
-  repeated int64 uids = 1; // uid
-}
-
-message GetBasicUserInfoListResp {
-  int32 code = 1;
-  string msg = 2;
-  repeated BasicUserInfo list = 3;
-}
-
-message EditUserInfoReq {
+// 配置更新保留字段存在性：nil 不更新；false 和 0 是有效更新值。
+message UpdateConfigReq {
+  // gateway: true
   int64 uid = 1;
-  pb_kv.KeyValues kvs = 2;
+  // binding: omitempty,max=2
+  optional uint32 friend_policy = 2;
+  optional bool allow_phone_search = 3;
+  optional bool allow_account_id_search = 4;
+  optional bool notify_enabled = 5;
+  optional bool notify_preview = 6;
 }
 
-message EditUserInfoResp {
-  int32 code = 1;
-  string msg = 2;
-}
-
-message SearchUserReq {
+message DeviceListReq {
+  // gateway: true
   int64 uid = 1;
-  int64 last_uid = 2;
-  string query = 3;
-  int32 size = 4;
+  // gateway: true
+  int64 session_id = 2;
 }
 
-message SearchUserResp {
-  int32 code = 1;
-  string msg = 2;
-  int64 total = 3;
-  repeated UserSummary list = 4;
-}
-
-message UserSummary {
-  int64 uid = 1; // uid
-  string lark_id = 2; // 账户ID
-  int32 status = 3; // 用户状态
-  string nickname = 4; // 昵称
-  string avatar = 5; // 头像
-  int32 gender = 6; // 性别
-  int64 birth_ts = 7; // 生日
-  int64 city_id = 8; // 城市ID
-}
-
-message UploadAvatarReq {
-  int64 owner_id = 1;
-  pb_enum.AVATAR_OWNER owner_type = 2;
-  string avatar_small = 3;
-  string avatar_medium = 4;
-  string avatar_large = 5;
-}
-
-message UploadAvatarResp {
-  int32 code = 1;
-  string msg = 2;
-  AvatarInfo avatar = 3; // 头像
-}
-
-message AvatarInfo {
-  int64 owner_id = 1;
-  int32 owner_type = 2;
-  string avatar_small = 3;
-  string avatar_medium = 4;
-  string avatar_large = 5;
-}
-
-message GetServerIdListReq {
-  repeated int64 uids = 1;
-}
-
-message GetServerIdListResp {
-  int32 code = 1;
-  string msg = 2;
-  repeated UserServerId list = 3;
-}
-
-message UserServerId {
+message RemoveDeviceReq {
+  // gateway: true
   int64 uid = 1;
-  int64 server_id = 2;
+  // binding: required,min=1
+  int64 session_id = 2;
 }
 
-service User {
-  rpc EditUserInfo(EditUserInfoReq) returns(EditUserInfoResp);
-  rpc GetUserInfo(UserInfoReq) returns(UserInfoResp);
-  rpc GetBasicUserInfo(GetBasicUserInfoReq) returns(GetBasicUserInfoResp);
-  rpc GetUserList(GetUserListReq) returns(GetUserListResp);
-  rpc SearchUser(SearchUserReq) returns(SearchUserResp);
-  rpc UploadAvatar(UploadAvatarReq) returns(UploadAvatarResp);
-  rpc GetBasicUserInfoList(GetBasicUserInfoListReq) returns(GetBasicUserInfoListResp);
-  rpc GetServerIdList(GetServerIdListReq) returns(GetServerIdListResp);
+// 独立的无状态WebSocket握手凭证；有效期仅用于握手校验。
+message WsToken {
+  // AES-128-GCM 连接凭证，仅服务端持有密钥。
+  string token = 1;
+  // Unix 秒到期时间，签发后一小时。
+  int64 expire = 2;
+  int64 uid = 3;
+  uint32 platform = 4;
+}
+
+message SignUpResp {
+  int32 code = 1;
+  string msg = 2;
+  TokenData data = 3;
+}
+
+message SignInResp {
+  int32 code = 1;
+  string msg = 2;
+  TokenData data = 3;
+}
+
+message SendCodeResp {
+  int32 code = 1;
+  string msg = 2;
+  SendCodeData data = 3;
+}
+
+message ResetPasswordResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message RefreshTokenResp {
+  int32 code = 1;
+  string msg = 2;
+  TokenData data = 3;
+}
+
+message SignOutResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message UpdatePasswordResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message DeleteResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message UpdateResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message DetailResp {
+  int32 code = 1;
+  string msg = 2;
+  dto_user.UserProfile data = 3;
+}
+
+message SearchResp {
+  int32 code = 1;
+  string msg = 2;
+  dto_user.SearchResult data = 3;
+}
+
+message ConfigResp {
+  int32 code = 1;
+  string msg = 2;
+  dto_user.UserConfig data = 3;
+}
+
+message UpdateConfigResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message DeviceListResp {
+  int32 code = 1;
+  string msg = 2;
+  DeviceListData data = 3;
+}
+
+message RemoveDeviceResp {
+  int32 code = 1;
+  string msg = 2;
+  Empty data = 3;
+}
+
+message Empty {
+}
+
+message TokenData {
+  // HTTP访问令牌。
+  string access_token = 1;
+  // 刷新令牌，刷新成功后轮换。
+  string refresh_token = 2;
+  // 访问令牌到期时间，Unix毫秒。
+  int64 access_expires_ts = 3;
+  // 刷新令牌到期时间，Unix毫秒。
+  int64 refresh_expires_ts = 4;
+  // 当前登录用户UID。
+  int64 uid = 5;
+  // 当前登录会话ID。
+  int64 session_id = 6;
+}
+
+message SendCodeData {
+  // 允许再次发送验证码前的等待秒数。
+  int32 retry_after = 1;
+}
+
+// 设备列表的公开结果结构，devices保留既有HTTP契约。
+message DeviceListData {
+  repeated dto_user.Device devices = 1;
+}
+
+message IssueWsTokenReq {
+  // 可信用户，由 HTTP 鉴权中间件注入。
+  // gateway: true
+  int64 uid = 1;
+  // 可信平台，由 HTTP 鉴权中间件注入。
+  // gateway: true
+  uint32 platform = 2;
+}
+
+message IssueWsTokenResp {
+  int32 code = 1;
+  string msg = 2;
+  WsToken data = 3;
+}
+
+// 内部RPC，调用方分批，每批1至1000个不同的正数UID。
+message ExistsReq {
+  repeated uint64 uids = 1;
+}
+message ExistsResp {
+  int32 code = 1;
+  string msg = 2;
+  ExistsData data = 3;
+}
+message ExistsData {
+  bool all_exist = 1;
+}
+
+message SenderDisplayReq {
+  // 已认证的发送者 UID。
+  int64 uid = 1;
+}
+message SenderDisplayResp {
+  int32 code = 1;
+  string msg = 2;
+  dto_user.UserDisplay data = 3;
 }

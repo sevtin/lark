@@ -1,18 +1,19 @@
 package main
 
 import (
+	"flag"
+	"log"
+
+	"lark/apps/interfaces/di"
 	"lark/apps/interfaces/internal/config"
-	_ "lark/apps/interfaces/internal/config"
-	"lark/apps/interfaces/internal/server"
-	"lark/pkg/commands"
-	"lark/pkg/common/xredis"
 )
 
-func init() {
-	conf := config.GetConfig()
-	xredis.NewRedisClient(conf.Redis)
-}
-
 func main() {
-	commands.Run(server.NewServer())
+	path := flag.String("cfg", "configs/interfaces.yaml", "config file")
+	flag.Parse()
+	cfg, err := config.Load(*path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	di.NewApp(cfg).Run()
 }

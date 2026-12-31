@@ -1,0 +1,4 @@
+hello_world: "Hello World"
+my_name_is: "My name is {{.Name}}"
+price: "Price: {{.Price}}"
+1989: "1989 years"

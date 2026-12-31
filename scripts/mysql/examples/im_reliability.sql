@@ -1,0 +1,9 @@
+-- 当前消息写入与未读一致性。历史单库事务片段见 ../legacy/examples/。
+-- 1. msg 经 friend/group 的 gRPC 校验权限，将命令和成员版本发往 CHAT_MSG。
+-- 2. msg_store 在消息库事务中锁定 message_commit_head，检查幂等回执，独立分配消息和事件序号。
+-- 3. 消息、名单、摘要、计数、水位、幂等回执、outbox 和同步待办按操作在同库提交。
+-- 4. 公共计数消息增加 total_msg_count 和发送者的 msg_count；定向消息仅降低计数目标的基线。
+-- 5. 已读水位单调前进，实际推进时重算基线。公共计数撤回减少共享总数，不更新已读成员；列表可暂时少算并将负差截为零。
+-- 6. outbox 以租约领取，事务外投递 CHAT_MSG_STORE，Broker 确认后按领取 token 确认。
+-- 7. relay 按成员版本及名单确定目标，经 CHAT_RELAY 交 gateway。至少一次投递，客户端按版本去重。
+-- 8. 可见历史及未读查询见 message_read_diffusion.sql，Redis 缓存不授予权限。

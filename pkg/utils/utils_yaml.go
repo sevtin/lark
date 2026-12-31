@@ -1,16 +1,15 @@
 package utils
 
 import (
+	"os"
+
 	"gopkg.in/yaml.v3"
-	"io/ioutil"
 )
 
-func YamlToStruct(file string, out interface{}) (err error) {
-	var buf []byte
-	buf, err = ioutil.ReadFile(file)
+func ReadYAML(path string, target any) error {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return err
 	}
-	err = yaml.Unmarshal(buf, out)
-	return
+	return yaml.Unmarshal(data, target)
 }

@@ -1,0 +1,35 @@
+name: swallow-dev
+services:
+  mysql:
+    image: mysql:8.0.36
+    ports:
+      - '127.0.0.1:3306:3306'
+    environment:
+      MYSQL_ROOT_PASSWORD: swallow-dev-root
+      MYSQL_USER: swallow
+      MYSQL_PASSWORD: swallow
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_0900_ai_ci', '--max-connections=1000']
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../mysql/schema_user.sql:/docker-entrypoint-initdb.d/10-user.sql:ro
+      - ../mysql/schema_conversation.sql:/docker-entrypoint-initdb.d/11-conversation.sql:ro
+      - ../mysql/schema_friend.sql:/docker-entrypoint-initdb.d/12-friend.sql:ro
+      - ../mysql/schema_group.sql:/docker-entrypoint-initdb.d/13-group.sql:ro
+      - ../mysql/schema_user_list.sql:/docker-entrypoint-initdb.d/14-user_list.sql:ro
+      - ../mysql/schema_message.sql:/docker-entrypoint-initdb.d/15-message.sql:ro
+      - ../mysql/schema_message_relation.sql:/docker-entrypoint-initdb.d/16-message_relation.sql:ro
+      - ../mysql/schema_wallet.sql:/docker-entrypoint-initdb.d/17-wallet.sql:ro
+      - ./mysql-grants.sql:/docker-entrypoint-initdb.d/90-grants.sql:ro
+      - ../mysql/schema_scheduler.sql:/wallet-schema/schema_scheduler.sql:ro
+      - ./mysql-scheduler.sql:/docker-entrypoint-initdb.d/93-scheduler.sql:ro
+      - ./mysql-state.sql:/docker-entrypoint-initdb.d/91-state.sql:ro
+      - ../mysql/seed_dev.sql:/docker-entrypoint-initdb.d/92-seed.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u swallow -D message -Nse "SELECT COUNT(*) FROM service_state WHERE id=1" | grep -qx 1']
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+volumes:
+  mysql-data:

@@ -1,0 +1,15 @@
+name: oss
+instance_id: oss-local-1
+ip: 127.0.0.1
+port: 6806
+http_ip: 0.0.0.0
+http_port: 8083
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+storage_dir: .tmp/oss
+# 修改为客户端可访问的域名或IP，不从请求Host推导URL。
+public_base_url: http://127.0.0.1:8083

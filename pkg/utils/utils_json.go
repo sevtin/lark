@@ -1,75 +1,37 @@
 package utils
 
-import (
-	"bytes"
-	jsoniter "github.com/json-iterator/go"
-	"strings"
-)
+import "github.com/bytedance/sonic"
 
-var json = jsoniter.ConfigCompatibleWithStandardLibrary
+var jsonWithNumbers = sonic.Config{UseNumber: true, CopyString: true, ValidateString: true}.Froze()
 
-func Marshal(in interface{}) (str string, err error) {
-	var (
-		buf []byte
-	)
-	buf, err = json.Marshal(in)
-	if err != nil {
-		return
-	}
-	str = string(buf)
-	return
+func JSONEncodeString(value any) (string, error) {
+	return sonic.ConfigStd.MarshalToString(value)
 }
 
-func ObjToByte(in interface{}) (buf []byte, err error) {
-	buf, err = json.Marshal(in)
-	return
+func JSONEncode(value any) ([]byte, error) {
+	return sonic.ConfigStd.Marshal(value)
 }
 
-func ByteToObj(buf []byte, out interface{}) (err error) {
-	dc := json.NewDecoder(bytes.NewReader(buf))
-	dc.UseNumber()
-	return dc.Decode(out)
+// JSONDecode preserves numbers as json.Number when decoding into any.
+func JSONDecode(data []byte, target any) error {
+	return jsonWithNumbers.Unmarshal(data, target)
 }
 
-func Unmarshal(in string, out interface{}) error {
-	//return json.Unmarshal([]byte(in), out)
-	dc := json.NewDecoder(strings.NewReader(in))
-	dc.UseNumber()
-	return dc.Decode(out)
+func JSONDecodeString(data string, target any) error {
+	return jsonWithNumbers.UnmarshalFromString(data, target)
 }
 
-func Copy(src interface{}, dst interface{}) (err error) {
-	var (
-		buf []byte
-	)
-	buf, err = json.Marshal(src)
+// CopyJSON copies JSON-compatible values through serialization.
+func CopyJSON(source, target any) error {
+	data, err := JSONEncode(source)
 	if err != nil {
 		return err
 	}
-	if err = json.Unmarshal(buf, dst); err != nil {
-		return err
-	}
-	return
+	return JSONDecode(data, target)
 }
 
-func ObjToMap(in interface{}) map[string]interface{} {
-	var (
-		maps map[string]interface{}
-		buf  []byte
-		err  error
-	)
-	if buf, err = json.Marshal(in); err != nil {
-		//fmt.Println(err)
-	} else {
-		d := json.NewDecoder(bytes.NewReader(buf))
-		d.UseNumber()
-		if err = d.Decode(&maps); err != nil {
-			//fmt.Println(err)
-		} else {
-			for k, v := range maps {
-				maps[k] = v
-			}
-		}
-	}
-	return maps
+func JSONMap(value any) (map[string]any, error) {
+	var result map[string]any
+	err := CopyJSON(value, &result)
+	return result, err
 }

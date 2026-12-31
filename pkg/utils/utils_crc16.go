@@ -2,7 +2,6 @@ package utils
 
 import (
 	"strings"
-	"strconv"
 )
 
 func keyTag(key string) string {
@@ -20,6 +19,7 @@ func keyTag(key string) string {
 	return key[i+1 : i+1+j]
 }
 
+// 生成 CRC16-CCITT (poly=0x1021, init=0x0000, 非反射) 的 256 项查找表
 func makeCRC16Table(poly uint16) [256]uint16 {
 	var tab [256]uint16
 	for i := 0; i < 256; i++ {
@@ -38,6 +38,7 @@ func makeCRC16Table(poly uint16) [256]uint16 {
 
 var crc16Tab = makeCRC16Table(0x1021)
 
+// CRC16-CCITT: 与 Redis Cluster 一致（非反射，init=0x0000，无 final xor）
 func crc16CCITT(data []byte) uint16 {
 	var crc uint16
 	for _, b := range data {
@@ -47,6 +48,11 @@ func crc16CCITT(data []byte) uint16 {
 	return crc
 }
 
-func GetCrc16(val int64) uint16 {
-	return crc16CCITT([]byte(strconv.FormatInt(val, 10))) % 16384
+// 计算 Redis Cluster 槽位 [0,16383]
+func ClusterSlot(key string) uint16 {
+	tag := keyTag(key)
+	return crc16CCITT([]byte(tag)) % RedisClusterSlots
 }
+
+// CRC16 computes CRC16-CCITT with the Redis Cluster parameters.
+func CRC16(data []byte) uint16 { return crc16CCITT(data) }

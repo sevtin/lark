@@ -2,32 +2,19 @@ package ctrl_user
 
 import (
 	"github.com/gin-gonic/gin"
-	"lark/apps/interfaces/internal/dto/dto_user"
-	"lark/pkg/common/xgin"
-	"lark/pkg/common/xlog"
+
 	"lark/pkg/xhttp"
+
+	"lark/pkg/constant"
+	pb "lark/pkg/proto/pb_user"
 )
 
-func (ctrl *UserCtrl) Search(ctx *gin.Context) {
-	var (
-		params = new(dto_user.SearchUserReq)
-		uid    int64
-		resp   *xhttp.Resp
-		err    error
-	)
-	if err = xgin.ShouldBindQuery(ctx, params); err != nil {
-		xlog.Warn(xhttp.ERROR_CODE_HTTP_REQ_PARAM_ERR, xhttp.ERROR_HTTP_REQ_PARAM_ERR, err.Error())
+func (c *UserCtrl) Search(ctx *gin.Context) {
+	req := new(pb.SearchReq)
+	if err := bindRequest(ctx, req); err != nil {
 		return
 	}
-	uid = xgin.GetUid(ctx)
-	if uid == 0 {
-		xlog.Warn(xhttp.ERROR_CODE_HTTP_USER_ID_DOESNOT_EXIST, xhttp.ERROR_HTTP_USER_ID_DOESNOT_EXIST)
-		return
-	}
-	resp = ctrl.userService.Search(params, uid)
-	if resp.Code > 0 {
-		xhttp.Error(ctx, resp.Code, resp.Msg)
-		return
-	}
-	xhttp.Success(ctx, resp.Data)
+	req.Uid = ctx.GetInt64(constant.USER_UID)
+	resp, err := c.userClient.Search(ctx.Request.Context(), req)
+	xhttp.WriteResponse(ctx, resp, resp.GetData(), err)
 }

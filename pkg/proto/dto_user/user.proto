@@ -1,0 +1,228 @@
+syntax = "proto3";
+package dto_user;
+option go_package = "lark/pkg/proto/dto_user;dto_user";
+
+// DTO 同时用作 Repository 查询投影和服务数据传输对象。
+// gorm/json 注释由 scripts/proto/user.sh 注入生成字段的 tag。
+
+message UserProfile {
+  // gorm: column:uid
+  int64 uid = 1;
+  // gorm: -
+  string account_id = 2;
+  // gorm: column:nickname
+  string nickname = 3;
+  // gorm: column:bio
+  string bio = 4;
+  // gorm: column:first_name
+  string first_name = 5;
+  // gorm: column:last_name
+  string last_name = 6;
+  // gorm: column:gender
+  uint32 gender = 7;
+  // gorm: column:birth_date
+  string birth_date = 8;
+  // gorm: column:city_id
+  int32 city_id = 9;
+  // gorm: column:timezone
+  string timezone = 10;
+  // gorm: column:avatar_small
+  string avatar_small = 11;
+  // gorm: column:avatar_medium
+  string avatar_medium = 12;
+  // gorm: column:avatar_large
+  string avatar_large = 13;
+  // 手机号国家码，仅本人详情返回。
+  // gorm: -
+  string country_code = 14;
+  // 服务端脱敏手机号，仅本人详情返回；未绑定为空，只读。
+  // gorm: -
+  string phone = 15;
+}
+
+// 其他用户的公开资料，仅投影业务明确允许展示的字段。
+message PublicProfile {
+  // 用户UID。
+  // gorm: column:uid
+  int64 uid = 1;
+  // 公开账户标识，由账户Repository补充。
+  // gorm: -
+  string account_id = 2;
+  // 公开昵称。
+  // gorm: column:nickname
+  string nickname = 3;
+  // 个性签名。
+  // gorm: column:bio
+  string bio = 4;
+  // 性别。
+  // gorm: column:gender
+  uint32 gender = 5;
+  // 生日，YYYY-MM-DD；未设置为空。
+  // gorm: column:birth_date
+  string birth_date = 6;
+  // 城市ID。
+  // gorm: column:city_id
+  int32 city_id = 7;
+  // 公开小头像资源ID。
+  // gorm: column:avatar_small
+  string avatar_small = 8;
+}
+
+// 精确搜索结果；不包含手机号、国家码、真实姓名、时区和其他尺寸头像。
+message SearchResult {
+  // 用户UID。
+  int64 uid = 1;
+  // 公开账户标识。
+  string account_id = 2;
+  // 公开昵称。
+  string nickname = 3;
+  // 个性签名。
+  string bio = 4;
+  // 性别。
+  uint32 gender = 5;
+  // 生日，YYYY-MM-DD；未设置为空。
+  string birth_date = 6;
+  // 城市ID。
+  int32 city_id = 7;
+  // 公开小头像资源ID。
+  string avatar_small = 8;
+  // 本人是否保留有效好友关系。
+  bool is_friend = 9;
+  // 本人是否已将此用户拉黑。
+  bool blocked = 10;
+  // 此用户是否已将本人拉黑。
+  bool blocked_by = 11;
+}
+
+message UserConfig {
+  // gorm: column:friend_policy
+  uint32 friend_policy = 1;
+  // gorm: column:allow_phone_search
+  bool allow_phone_search = 2;
+  // gorm: column:allow_account_id_search
+  bool allow_account_id_search = 3;
+  // gorm: column:notify_enabled
+  bool notify_enabled = 4;
+  // gorm: column:notify_preview
+  bool notify_preview = 5;
+}
+
+message Device {
+  // gorm: column:session_id
+  int64 session_id = 1;
+  // gorm: column:device_id
+  string device_id = 2;
+  // gorm: column:platform
+  uint32 platform = 3;
+  // gorm: column:device_name
+  string device_name = 4;
+  // gorm: column:app_ver
+  string app_ver = 5;
+  // gorm: column:login_ip
+  string login_ip = 6;
+  // gorm: column:login_ts
+  int64 login_ts = 7;
+  // gorm: column:active_ts
+  int64 active_ts = 8;
+  // gorm: -
+  bool current = 9;
+}
+
+// UserID 仅用于内部业务查询，不作为对外资料返回。
+message UserID {
+  // gorm: column:uid
+  int64 uid = 1;
+}
+
+// UserCredential 仅用于内部业务查询，不作为对外资料返回。
+message UserCredential {
+  // gorm: column:password_hash
+  // json: -
+  string password_hash = 1;
+  // gorm: column:user_status
+  uint32 user_status = 2;
+}
+
+// UserPassword 仅用于内部业务查询，不作为对外资料返回。
+message UserPassword {
+  // gorm: column:password_hash
+  // json: -
+  string password_hash = 1;
+}
+
+// UserAccountState 仅用于内部业务查询，不作为对外资料返回。
+message UserAccountState {
+  // gorm: column:user_status
+  uint32 user_status = 1;
+}
+
+// UserAccountIdentity 仅用于内部业务查询，不作为对外资料返回。
+message UserAccountIdentity {
+  // gorm: column:account_id
+  string account_id = 1;
+}
+
+// 本人资料组装所需的内部账户投影，不作为公开响应返回。
+message UserAccountContact {
+  // gorm: column:account_id
+  string account_id = 1;
+  // gorm: column:country_code
+  string country_code = 2;
+  // 原始手机号仅供服务端脱敏，禁止直接输出。
+  // gorm: column:phone
+  // json: -
+  string phone = 3;
+}
+
+// UserSearchPolicy 仅用于内部业务查询，不作为对外资料返回。
+message UserSearchPolicy {
+  // gorm: column:allow_phone_search
+  bool allow_phone_search = 1;
+  // gorm: column:allow_account_id_search
+  bool allow_account_id_search = 2;
+}
+
+// SessionIdentity 仅用于内部业务查询，不作为对外资料返回。
+message SessionIdentity {
+  // gorm: column:uid
+  int64 uid = 1;
+  // gorm: column:session_id
+  int64 session_id = 2;
+  // gorm: column:token_ver
+  uint64 token_ver = 3;
+}
+
+// SessionVersion 仅用于内部业务查询，不作为对外资料返回。
+message SessionVersion {
+  // gorm: column:session_id
+  int64 session_id = 1;
+  // gorm: column:token_ver
+  uint64 token_ver = 2;
+}
+
+// SessionRefreshState 仅用于内部业务查询，不作为对外资料返回。
+message SessionRefreshState {
+  // gorm: column:token_ver
+  uint64 token_ver = 1;
+  // gorm: column:refresh_token_hash
+  // json: -
+  optional string refresh_token_hash = 2;
+  // gorm: column:expires_ts
+  int64 expires_ts = 3;
+  // gorm: column:revoked_ts
+  int64 revoked_ts = 4;
+  // gorm: column:deleted_ts
+  int64 deleted_ts = 5;
+  // gorm: column:platform
+  uint32 platform = 6;
+}
+
+// 列表公开展示资料，不包含账户、隐私配置及个人简介。
+message UserDisplay {
+  // gorm: column:uid
+  int64 uid = 1;
+  // gorm: column:nickname
+  string nickname = 2;
+  // gorm: column:avatar_small
+  string avatar_small = 3;
+}

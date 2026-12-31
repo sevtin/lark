@@ -1,0 +1,34 @@
+namespace: /swallow/services
+service_secret: development-service-secret-change-me
+etcd:
+  endpoints: [127.0.0.1:2379]
+  username: ""
+  password: ""
+producer:
+  idempotent: true
+  address: [127.0.0.1:9092]
+  topic: CHAT_RELAY
+  partitioner: 0
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+consumer:
+  address: [127.0.0.1:9092]
+  topic: [CHAT_MSG_STORE, CHAT_EVENT]
+  group_id: relay
+  kafka_version: 4.0.0
+  sasl:
+    enable: false
+    user: ""
+    password: ""
+  offsets_initial: -2
+  assignor: range
+  auto_commit_interval: 1s
+  return_errors: true
+
+grpc:
+  group:
+    service_name: group
+    timeout: 10s
